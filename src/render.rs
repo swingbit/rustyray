@@ -1,9 +1,8 @@
 //! Turning a [`Scene`] into an image.
 //!
 //! This is a simple renderer: it shoots one primary ray per pixel, finds the
-//! closest sphere it hits, and shades it with Lambertian diffuse lighting from
-//! the scene's point lights. Shadows, reflections and materials can be layered
-//! on top later.
+//! closest object it hits, and shades it with Lambertian diffuse and
+//! Blinn-Phong specular lighting, shadows, and recursive reflections.
 
 use std::fmt;
 
@@ -55,6 +54,9 @@ fn to_byte(channel: f64) -> u8 {
 /// Number of shadow-ray samples used per light for soft shadows.
 const SOFT_SHADOW_SAMPLES: u32 = 32;
 
+/// Maximum recursion depth for reflected rays.
+const MAX_DEPTH: u32 = 5;
+
 /// Small deterministic PRNG (xorshift64*) used for area-light sampling.
 struct Rng(u64);
 
@@ -92,7 +94,7 @@ fn random_unit_vector(rng: &mut Rng) -> Vec3 {
 /// [`RenderOptions::from_quality`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderOptions {
-    /// Apply Lambertian diffuse lighting from the scene's lights.
+    /// Apply Lambertian diffuse lighting and Blinn-Phong specular highlights.
     pub diffuse: bool,
     /// Cast shadow rays toward each light.
     pub shadows: bool,
@@ -168,7 +170,7 @@ pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
             let ray = Ray::new(origin, direction);
 
             let mut rng = Rng::new(((x as u64) << 32) ^ (y as u64) ^ 0x9E37_79B9_7F4A_7C15);
-            image.set(x, y, trace(scene, &ray, options, &mut rng));
+            image.set(x, y, trace(scene, &ray, options, &mut rng, MAX_DEPTH));
         }
     }
 
@@ -223,9 +225,33 @@ fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
 }
 
 /// Find the color seen along a single ray.
-fn trace(scene: &Scene, ray: &Ray, options: &RenderOptions, rng: &mut Rng) -> [f64; 3] {
+fn trace(
+    scene: &Scene,
+    ray: &Ray,
+    options: &RenderOptions,
+    rng: &mut Rng,
+    depth: u32,
+) -> [f64; 3] {
     match closest_hit(scene, ray) {
-        Some(hit) => shade(scene, &hit, options, rng),
+        Some(hit) => {
+            let local = shade(scene, &hit, ray, options, rng);
+
+            if options.reflections && hit.material.reflectivity > 0.0 && depth > 0 {
+                let reflectivity = hit.material.reflectivity.clamp(0.0, 1.0);
+                let reflected_dir =
+                    ray.direction - hit.normal * (2.0 * ray.direction.dot(hit.normal));
+                let reflected_ray = Ray::new(hit.point + hit.normal * 1e-4, reflected_dir);
+                let reflected = trace(scene, &reflected_ray, options, rng, depth - 1);
+
+                [
+                    local[0] * (1.0 - reflectivity) + reflected[0] * reflectivity,
+                    local[1] * (1.0 - reflectivity) + reflected[1] * reflectivity,
+                    local[2] * (1.0 - reflectivity) + reflected[2] * reflectivity,
+                ]
+            } else {
+                local
+            }
+        }
         None => scene.background,
     }
 }
@@ -273,12 +299,21 @@ fn light_visibility(
     }
 }
 
-/// Shade a surface point using Lambertian diffuse lighting from every light.
-fn shade(scene: &Scene, hit: &Hit, options: &RenderOptions, rng: &mut Rng) -> [f64; 3] {
+/// Shade a surface point using Lambertian diffuse and Blinn-Phong specular
+/// lighting from every light.
+fn shade(
+    scene: &Scene,
+    hit: &Hit,
+    ray: &Ray,
+    options: &RenderOptions,
+    rng: &mut Rng,
+) -> [f64; 3] {
     // Fast path: no lighting and no shadows means the flat surface color.
     if !options.diffuse && !options.shadows {
         return hit.material.albedo;
     }
+
+    let view = ray.direction * -1.0;
 
     let mut color = if options.diffuse {
         [
@@ -308,6 +343,16 @@ fn shade(scene: &Scene, hit: &Hit, options: &RenderOptions, rng: &mut Rng) -> [f
             let k = light.intensity * cos * visibility;
             for i in 0..3 {
                 color[i] += hit.material.albedo[i] * light.color[i] * k;
+            }
+
+            // Blinn-Phong specular highlight, only when the light is in front.
+            if cos > 0.0 {
+                let half = (dir + view).normalized();
+                let spec = hit.normal.dot(half).max(0.0).powf(hit.material.shininess);
+                let spec_k = light.intensity * spec * visibility;
+                for i in 0..3 {
+                    color[i] += hit.material.specular[i] * light.color[i] * spec_k;
+                }
             }
         }
     }
@@ -441,7 +486,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
         assert_eq!(
-            trace(&scene, &ray, &RenderOptions::default(), &mut rng),
+            trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH),
             [0.1, 0.2, 0.3]
         );
     }
@@ -463,7 +508,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng);
+        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
         // Ambient 0.05 + diffuse 0.5 * cos(0) = 0.55 on the red channel.
         assert!((color[0] - 0.55).abs() < 1e-9);
         assert!(color[1].abs() < 1e-9);
@@ -487,7 +532,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng);
+        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
         // The light is behind the surface, so only ambient remains.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }
@@ -518,8 +563,9 @@ mod tests {
             material: Material::matte([0.5, 0.5, 0.5]),
         };
 
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
         // The sphere blocks the light, so only ambient remains.
         assert!((color[0] - 0.025).abs() < 1e-9);
     }
@@ -541,7 +587,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::from_quality(0), &mut rng);
+        let color = trace(&scene, &ray, &RenderOptions::from_quality(0), &mut rng, MAX_DEPTH);
         assert_eq!(color, [1.0, 0.0, 0.0]);
     }
 
@@ -571,8 +617,9 @@ mod tests {
             material: Material::matte([0.5, 0.5, 0.5]),
         };
 
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &RenderOptions::from_quality(1), &mut rng);
+        let color = shade(&scene, &hit, &ray, &RenderOptions::from_quality(1), &mut rng);
         // Shadows are off, so the light contributes even though the sphere blocks it.
         assert!(color[0] > 0.025);
     }
@@ -610,8 +657,9 @@ mod tests {
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
         };
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &shadowed, &options, &mut rng);
+        let color = shade(&scene, &shadowed, &ray, &options, &mut rng);
         assert!((color[0] - 0.025).abs() < 1e-9);
 
         // Point on the plane far from the sphere: lit.
@@ -621,7 +669,7 @@ mod tests {
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
         };
-        let color = shade(&scene, &lit, &options, &mut rng);
+        let color = shade(&scene, &lit, &ray, &options, &mut rng);
         assert!((color[0] - 0.5).abs() < 1e-9);
     }
 
@@ -666,9 +714,71 @@ mod tests {
             material: Material::matte([1.0, 1.0, 1.0]),
         };
 
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &options, &mut rng);
+        let color = shade(&scene, &hit, &ray, &options, &mut rng);
         // Partially shadowed: between ambient-only and fully lit.
         assert!(color[0] > AMBIENT && color[0] < 1.0);
+    }
+
+    #[test]
+    fn glossy_material_adds_specular_highlight() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glossy([0.0, 0.0, 0.0], 10.0),
+        });
+        let light = Light {
+            position: [0.0, 0.0, 0.0],
+            color: [1.0, 1.0, 1.0],
+            intensity: 1.0,
+            radius: 0.0,
+        };
+        let scene = test_scene(vec![sphere], vec![light]);
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+
+        let mut rng = Rng::new(1);
+        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
+        // Albedo is black, so only the specular highlight contributes.
+        assert!((color[0] - 1.0).abs() < 1e-9);
+        assert!((color[1] - 1.0).abs() < 1e-9);
+        assert!((color[2] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn mirror_material_reflects_the_background() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::mirror([1.0, 0.0, 0.0]),
+        });
+        let scene = test_scene(vec![sphere], vec![]);
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+
+        let mut rng = Rng::new(1);
+        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
+        // The reflected ray goes back toward the camera and misses everything,
+        // so the mirror shows the background.
+        assert_eq!(color, [0.1, 0.2, 0.3]);
+    }
+
+    #[test]
+    fn reflections_can_be_disabled() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::mirror([1.0, 0.0, 0.0]),
+        });
+        let scene = test_scene(vec![sphere], vec![]);
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let options = RenderOptions {
+            reflections: false,
+            ..RenderOptions::default()
+        };
+
+        let mut rng = Rng::new(1);
+        let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);
+        // Without reflections, only the ambient albedo remains.
+        assert!((color[0] - 0.05).abs() < 1e-9);
     }
 }
