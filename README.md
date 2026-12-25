@@ -43,3 +43,6 @@ Then open `output.ppm` in an image viewer (or convert it, e.g.
   ]
 }
 ```
+
+Colors in the scene file are interpreted as sRGB and converted to linear before rendering.
+The output image is sRGB-encoded. A color may be given as an sRGB triple or as a name such as `"red"`, `"gray"`, `"white"`, `"orange"`, etc.

@@ -21,8 +21,10 @@ fn default_refractive_index() -> f64 {
 pub struct Material {
     #[serde(default = "default_color")]
     #[serde(alias = "color")]
+    #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub albedo: Color,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub specular: Color,
     #[serde(default = "default_shininess")]
     pub shininess: f64,

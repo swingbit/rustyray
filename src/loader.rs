@@ -46,10 +46,11 @@ pub fn load_scene(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
         source,
     })?;
 
-    let scene = serde_json::from_str(&contents).map_err(|source| SceneError::Parse {
+    let mut scene: Scene = serde_json::from_str(&contents).map_err(|source| SceneError::Parse {
         path: path.to_path_buf(),
         source,
     })?;
+    scene.linearize_colors();
 
     Ok(scene)
 }
@@ -57,6 +58,8 @@ pub fn load_scene(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color::srgb_to_linear;
+    use crate::scene::Object;
 
     #[test]
     fn loads_the_bundled_sample_scene() {
@@ -65,5 +68,25 @@ mod tests {
         assert_eq!(scene.image.height, 600);
         assert_eq!(scene.objects.len(), 4);
         assert_eq!(scene.lights.len(), 1);
+    }
+
+    #[test]
+    fn linearizes_srgb_colors_on_load() {
+        let scene = load_scene("scenes/simple.json").expect("sample scene should load");
+        assert!((scene.background[0] - srgb_to_linear(0.1)).abs() < 1e-9);
+        assert!((scene.background[2] - srgb_to_linear(0.15)).abs() < 1e-9);
+
+        let red = match &scene.objects[0] {
+            Object::Sphere(sphere) => sphere.material.albedo,
+            _ => panic!("expected the first object to be a sphere"),
+        };
+        assert!((red[1] - srgb_to_linear(0.2)).abs() < 1e-9);
+
+        // The plane uses the named color "gray".
+        let plane = match &scene.objects[3] {
+            Object::Plane(plane) => plane.material.albedo,
+            _ => panic!("expected the last object to be a plane"),
+        };
+        assert!((plane[0] - srgb_to_linear(0.5)).abs() < 1e-9);
     }
 }

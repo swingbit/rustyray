@@ -6,7 +6,7 @@
 
 use serde::Deserialize;
 
-use crate::color::Color;
+use crate::color::{color_to_linear, Color};
 use crate::material::{default_color, Material};
 use crate::math::Vec3;
 
@@ -17,6 +17,7 @@ pub struct Scene {
     pub image: ImageSettings,
     /// Color used when a ray hits nothing.
     #[serde(default = "default_background")]
+    #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub background: Color,
     #[serde(default)]
     pub objects: Vec<Object>,
@@ -26,6 +27,24 @@ pub struct Scene {
 
 fn default_background() -> Color {
     [0.0, 0.0, 0.0]
+}
+
+impl Scene {
+    /// Convert all sRGB-authored colors in the scene to linear.
+    pub fn linearize_colors(&mut self) {
+        self.background = color_to_linear(self.background);
+        for light in &mut self.lights {
+            light.color = color_to_linear(light.color);
+        }
+        for object in &mut self.objects {
+            let material = match object {
+                Object::Sphere(sphere) => &mut sphere.material,
+                Object::Plane(plane) => &mut plane.material,
+            };
+            material.albedo = color_to_linear(material.albedo);
+            material.specular = color_to_linear(material.specular);
+        }
+    }
 }
 
 /// Where the camera is and where it looks.
@@ -118,6 +137,7 @@ impl Plane {
 pub struct Light {
     pub position: [f64; 3],
     #[serde(default = "default_color")]
+    #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub color: Color,
     #[serde(default = "default_intensity")]
     pub intensity: f64,

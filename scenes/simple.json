@@ -37,8 +37,8 @@
       "center": [-0.6, 0.1, -1.6],
       "radius": 0.4,
       "material": {
-        "color": [1.0, 1.0, 1.0],
-        "transparency": 1.0,
+        "color": "white",
+        "transparency": 0.9,
         "refractive_index": 1.33
       }
     },
@@ -47,7 +47,7 @@
       "point": [0.0, -1.0, 0.0],
       "normal": [0.0, 1.0, 0.0],
       "material": {
-        "color": [0.5, 0.5, 0.5],
+        "color": "gray",
         "specular": [0.2, 0.2, 0.2],
         "shininess": 10.0
       }
@@ -56,7 +56,7 @@
   "lights": [
     {
       "position": [5.0, 5.0, 0.0],
-      "color": [1.0, 1.0, 1.0],
+      "color": "white",
       "intensity": 1.0,
       "radius": 0.5
     }

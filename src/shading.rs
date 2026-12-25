@@ -56,17 +56,29 @@ fn flat_shadowed_color(
         return hit.material.albedo;
     }
 
-    let mut visible_sum = 0.0;
+    let mut visible_sum = [0.0; 3];
     for light in &scene.lights {
         let to_light = light.position() - hit.point;
         let distance = to_light.length();
         let dir = to_light * (1.0 / distance);
-        visible_sum += light_visibility(scene, hit, light, dir, distance, options, rng);
+        let visibility = light_visibility(scene, hit, light, dir, distance, options, rng);
+        visible_sum[0] += visibility[0];
+        visible_sum[1] += visibility[1];
+        visible_sum[2] += visibility[2];
     }
 
-    let visibility = visible_sum / scene.lights.len() as f64;
-    let factor = AMBIENT + (1.0 - AMBIENT) * visibility;
-    color_scale(hit.material.albedo, factor)
+    let inv = 1.0 / scene.lights.len() as f64;
+    let visibility = [
+        visible_sum[0] * inv,
+        visible_sum[1] * inv,
+        visible_sum[2] * inv,
+    ];
+    let factor = [
+        AMBIENT + (1.0 - AMBIENT) * visibility[0],
+        AMBIENT + (1.0 - AMBIENT) * visibility[1],
+        AMBIENT + (1.0 - AMBIENT) * visibility[2],
+    ];
+    color_mul(hit.material.albedo, factor)
 }
 
 /// Diffuse plus specular contribution of a single light.
@@ -75,7 +87,7 @@ fn light_contribution(
     light: &Light,
     dir: Vec3,
     view: Vec3,
-    visibility: f64,
+    visibility: Color,
 ) -> Color {
     let cos = hit.normal.dot(dir).max(0.0);
     if cos <= 0.0 {
@@ -83,21 +95,23 @@ fn light_contribution(
     }
 
     let diffuse = color_scale(
-        color_mul(hit.material.albedo, light.color),
-        light.intensity * cos * visibility,
+        color_mul(color_mul(hit.material.albedo, light.color), visibility),
+        light.intensity * cos,
     );
 
     let half = (dir + view).normalized();
     let spec = hit.normal.dot(half).max(0.0).powf(hit.material.shininess);
     let specular = color_scale(
-        color_mul(hit.material.specular, light.color),
-        light.intensity * spec * visibility,
+        color_mul(color_mul(hit.material.specular, light.color), visibility),
+        light.intensity * spec,
     );
 
     color_add(diffuse, specular)
 }
 
-/// Fraction of `light` visible from `hit` (1.0 = fully lit, 0.0 = fully shadowed).
+/// Fraction of `light` visible from `hit`, per color channel.
+///
+/// `[1.0, 1.0, 1.0]` means fully lit; `[0.0, 0.0, 0.0]` means fully shadowed.
 fn light_visibility(
     scene: &Scene,
     hit: &Hit,
@@ -106,42 +120,73 @@ fn light_visibility(
     distance: f64,
     options: &RenderOptions,
     rng: &mut Rng,
-) -> f64 {
+) -> Color {
     if !options.has(Feature::Shadows) {
-        return 1.0;
+        return [1.0, 1.0, 1.0];
     }
 
     if options.has(Feature::SoftShadows) && light.radius > 0.0 {
         soft_visibility(scene, hit, light, rng)
-    } else if is_occluded(scene, hit, dir, distance) {
-        0.0
     } else {
-        1.0
+        shadow_transmittance(scene, hit, dir, distance)
     }
 }
 
-/// Average visibility over samples on a spherical area light.
-fn soft_visibility(scene: &Scene, hit: &Hit, light: &Light, rng: &mut Rng) -> f64 {
-    let mut visible = 0.0;
+/// Average transmittance over samples on a spherical area light.
+fn soft_visibility(scene: &Scene, hit: &Hit, light: &Light, rng: &mut Rng) -> Color {
+    let mut visible = [0.0; 3];
     for _ in 0..SOFT_SHADOW_SAMPLES {
         let sample = light.position() + rng.unit_vector() * light.radius;
         let to_sample = sample - hit.point;
         let sample_distance = to_sample.length();
         let sample_dir = to_sample * (1.0 / sample_distance);
-        if !is_occluded(scene, hit, sample_dir, sample_distance) {
-            visible += 1.0;
-        }
+        let transmittance = shadow_transmittance(scene, hit, sample_dir, sample_distance);
+        visible[0] += transmittance[0];
+        visible[1] += transmittance[1];
+        visible[2] += transmittance[2];
     }
-    visible / SOFT_SHADOW_SAMPLES as f64
+    let inv = 1.0 / SOFT_SHADOW_SAMPLES as f64;
+    [visible[0] * inv, visible[1] * inv, visible[2] * inv]
 }
 
-/// Whether anything blocks the ray from `hit` toward a light at `distance`.
-fn is_occluded(scene: &Scene, hit: &Hit, dir: Vec3, distance: f64) -> bool {
-    let shadow_ray = Ray::new(hit.point + hit.normal * 1e-4, dir);
-    match closest_hit(scene, &shadow_ray) {
-        Some(blocker) => blocker.t < distance,
-        None => false,
+/// Fraction of light that reaches `hit` from a light at `distance` along `dir`.
+///
+/// Opaque blockers return black. Transparent blockers attenuate the light by
+/// `(1 - transparency) + transparency * albedo` when the ray enters them, and
+/// the ray continues to look for further blockers.
+fn shadow_transmittance(scene: &Scene, hit: &Hit, dir: Vec3, distance: f64) -> Color {
+    let mut transmittance = [1.0, 1.0, 1.0];
+    let mut origin = hit.point + hit.normal * 1e-4;
+    let mut remaining = distance;
+
+    loop {
+        let shadow_ray = Ray::new(origin, dir);
+        let blocker = match closest_hit(scene, &shadow_ray) {
+            Some(blocker) if blocker.t < remaining => blocker,
+            _ => break,
+        };
+
+        let transparency = blocker.material.transparency.clamp(0.0, 1.0);
+        if transparency <= 0.0 {
+            return [0.0, 0.0, 0.0];
+        }
+
+        // Attenuate once per object, when the ray enters it.
+        if dir.dot(blocker.normal) < 0.0 {
+            for c in 0..3 {
+                transmittance[c] *= transparency * blocker.material.albedo[c];
+            }
+        }
+
+        remaining -= blocker.t;
+        origin = blocker.point + dir * 1e-4;
+
+        if transmittance.iter().all(|&t| t <= 1e-6) {
+            return [0.0, 0.0, 0.0];
+        }
     }
+
+    transmittance
 }
 
 #[cfg(test)]
@@ -389,5 +434,65 @@ mod tests {
         assert!((color[0] - 1.0).abs() < 1e-9);
         assert!((color[1] - 1.0).abs() < 1e-9);
         assert!((color[2] - 1.0).abs() < 1e-9);
+    }
+
+    fn shadow_test_scene(sphere_material: Material) -> (Scene, Hit, Ray) {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: sphere_material,
+        });
+        let plane = Object::Plane(Plane {
+            point: [0.0, -1.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            material: Material::matte([0.5, 0.5, 0.5]),
+        });
+        let light = Light {
+            position: [0.0, 5.0, 0.0],
+            color: [1.0, 1.0, 1.0],
+            intensity: 1.0,
+            radius: 0.0,
+        };
+        let scene = test_scene(vec![sphere, plane], vec![light]);
+        let hit = Hit {
+            t: 0.0,
+            point: Vec3::new(0.0, -1.0, -3.6),
+            normal: Vec3::new(0.0, 1.0, 0.0),
+            material: Material::matte([0.5, 0.5, 0.5]),
+        };
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        (scene, hit, ray)
+    }
+
+    #[test]
+    fn transparent_object_lets_light_through() {
+        let (scene, hit, ray) = shadow_test_scene(Material::glass([1.0, 1.0, 1.0]));
+        let mut rng = Rng::new(1);
+        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        // The glass sphere is fully transparent, so the light reaches the plane.
+        assert!((color[0] - 0.4537).abs() < 1e-3);
+    }
+
+    #[test]
+    fn transparent_object_tints_the_shadow() {
+        let (scene, hit, ray) =
+            shadow_test_scene(Material::transparent([1.0, 0.5, 0.5], 1.5));
+        let mut rng = Rng::new(1);
+        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        // Red passes fully; green and blue are halved by the glass tint.
+        assert!((color[0] - 0.4537).abs() < 1e-3);
+        assert!((color[1] - 0.2394).abs() < 1e-3);
+        assert!((color[2] - 0.2394).abs() < 1e-3);
+    }
+
+    #[test]
+    fn partial_transparency_darkens_the_shadow() {
+        let mut material = Material::glass([1.0, 1.0, 1.0]);
+        material.transparency = 0.5;
+        let (scene, hit, ray) = shadow_test_scene(material);
+        let mut rng = Rng::new(1);
+        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        // Half the light is blocked.
+        assert!((color[0] - 0.2394).abs() < 1e-3);
     }
 }
