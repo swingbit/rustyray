@@ -8,7 +8,7 @@
 use std::fmt;
 
 use crate::math::{Ray, Vec3};
-use crate::scene::{Light, Object, Plane, Scene, Sphere};
+use crate::scene::{Light, Material, Object, Plane, Scene, Sphere};
 
 /// A simple RGB image buffer.
 pub struct Image {
@@ -183,8 +183,8 @@ struct Hit {
     point: Vec3,
     /// Unit surface normal at the hit point.
     normal: Vec3,
-    /// Surface color (albedo) of the object that was hit.
-    color: [f64; 3],
+    /// Surface material of the object that was hit.
+    material: Material,
 }
 
 /// Find the nearest object hit by `ray`, if any.
@@ -202,7 +202,7 @@ fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
                             t,
                             point,
                             normal,
-                            color: sphere.color,
+                            material: sphere.material,
                         });
                     }
                 }
@@ -212,7 +212,7 @@ fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
                     if closest.as_ref().map_or(true, |hit| t < hit.t) {
                         let point = ray.at(t);
                         let normal = plane.normal().normalized();
-                        closest = Some(Hit { t, point, normal, color: plane.color });
+                        closest = Some(Hit { t, point, normal, material: plane.material });
                     }
                 }
             }
@@ -277,14 +277,14 @@ fn light_visibility(
 fn shade(scene: &Scene, hit: &Hit, options: &RenderOptions, rng: &mut Rng) -> [f64; 3] {
     // Fast path: no lighting and no shadows means the flat surface color.
     if !options.diffuse && !options.shadows {
-        return hit.color;
+        return hit.material.albedo;
     }
 
     let mut color = if options.diffuse {
         [
-            hit.color[0] * AMBIENT,
-            hit.color[1] * AMBIENT,
-            hit.color[2] * AMBIENT,
+            hit.material.albedo[0] * AMBIENT,
+            hit.material.albedo[1] * AMBIENT,
+            hit.material.albedo[2] * AMBIENT,
         ]
     } else {
         [0.0, 0.0, 0.0]
@@ -307,7 +307,7 @@ fn shade(scene: &Scene, hit: &Hit, options: &RenderOptions, rng: &mut Rng) -> [f
             let cos = hit.normal.dot(dir).max(0.0);
             let k = light.intensity * cos * visibility;
             for i in 0..3 {
-                color[i] += hit.color[i] * light.color[i] * k;
+                color[i] += hit.material.albedo[i] * light.color[i] * k;
             }
         }
     }
@@ -323,9 +323,9 @@ fn shade(scene: &Scene, hit: &Hit, options: &RenderOptions, rng: &mut Rng) -> [f
         };
         let factor = AMBIENT + (1.0 - AMBIENT) * visibility;
         [
-            hit.color[0] * factor,
-            hit.color[1] * factor,
-            hit.color[2] * factor,
+            hit.material.albedo[0] * factor,
+            hit.material.albedo[1] * factor,
+            hit.material.albedo[2] * factor,
         ]
     }
 }
@@ -377,7 +377,7 @@ mod tests {
         let sphere = Sphere {
             center: [0.0, 0.0, -5.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let t = intersect_sphere(&ray, &sphere).expect("ray should hit the sphere");
@@ -389,7 +389,7 @@ mod tests {
         let sphere = Sphere {
             center: [0.0, 0.0, -5.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 1.0, 0.0));
         assert!(intersect_sphere(&ray, &sphere).is_none());
@@ -418,19 +418,19 @@ mod tests {
         let near = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let far = Object::Sphere(Sphere {
             center: [0.0, 0.0, -5.0],
             radius: 1.0,
-            color: [0.0, 1.0, 0.0],
+            material: Material::matte([0.0, 1.0, 0.0]),
         });
         let scene = test_scene(vec![far, near], vec![]);
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let hit = closest_hit(&scene, &ray).expect("ray should hit a sphere");
         assert!((hit.t - 2.0).abs() < 1e-9);
-        assert_eq!(hit.color, [1.0, 0.0, 0.0]);
+        assert_eq!(hit.material.albedo, [1.0, 0.0, 0.0]);
         assert!((hit.point.z + 2.0).abs() < 1e-9);
         assert!((hit.normal.z - 1.0).abs() < 1e-9);
     }
@@ -451,7 +451,7 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let light = Light {
             position: [0.0, 0.0, 0.0],
@@ -475,7 +475,7 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let light = Light {
             position: [0.0, 0.0, -10.0],
@@ -497,12 +497,12 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let plane = Object::Plane(Plane {
             point: [0.0, -1.0, 0.0],
             normal: [0.0, 1.0, 0.0],
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         });
         let light = Light {
             position: [0.0, 5.0, 0.0],
@@ -515,7 +515,7 @@ mod tests {
             t: 0.0,
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         };
 
         let mut rng = Rng::new(1);
@@ -529,7 +529,7 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let light = Light {
             position: [0.0, 0.0, 0.0],
@@ -550,12 +550,12 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let plane = Object::Plane(Plane {
             point: [0.0, -1.0, 0.0],
             normal: [0.0, 1.0, 0.0],
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         });
         let light = Light {
             position: [0.0, 5.0, 0.0],
@@ -568,7 +568,7 @@ mod tests {
             t: 0.0,
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         };
 
         let mut rng = Rng::new(1);
@@ -582,12 +582,12 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, -3.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let plane = Object::Plane(Plane {
             point: [0.0, -1.0, 0.0],
             normal: [0.0, 1.0, 0.0],
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         });
         let light = Light {
             position: [0.0, 5.0, 0.0],
@@ -608,7 +608,7 @@ mod tests {
             t: 0.0,
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         };
         let mut rng = Rng::new(1);
         let color = shade(&scene, &shadowed, &options, &mut rng);
@@ -619,7 +619,7 @@ mod tests {
             t: 0.0,
             point: Vec3::new(3.0, -1.0, -3.0),
             normal: Vec3::new(0.0, 1.0, 0.0),
-            color: [0.5, 0.5, 0.5],
+            material: Material::matte([0.5, 0.5, 0.5]),
         };
         let color = shade(&scene, &lit, &options, &mut rng);
         assert!((color[0] - 0.5).abs() < 1e-9);
@@ -639,12 +639,12 @@ mod tests {
         let sphere = Object::Sphere(Sphere {
             center: [0.0, 0.0, 0.0],
             radius: 1.0,
-            color: [1.0, 0.0, 0.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
         });
         let plane = Object::Plane(Plane {
             point: [0.0, -1.0, 0.0],
             normal: [0.0, 1.0, 0.0],
-            color: [1.0, 1.0, 1.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
         });
         let light = Light {
             position: [0.0, 10.0, 0.0],
@@ -663,7 +663,7 @@ mod tests {
             t: 0.0,
             point: Vec3::new(1.1, -1.0, 0.0),
             normal: Vec3::new(0.0, 1.0, 0.0),
-            color: [1.0, 1.0, 1.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
         };
 
         let mut rng = Rng::new(1);
