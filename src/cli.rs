@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Parser;
-use rustrace::options::{Feature, RenderOptions, DEFAULT_AA_SAMPLES};
+use rustrace::options::{Feature, RenderOptions};
 
 /// A small ray tracer.
 #[derive(Debug, Parser)]
@@ -20,14 +20,13 @@ pub struct Cli {
     #[arg(short, long, value_name = "LEVEL")]
     pub quality: Option<u8>,
 
-    /// Anti-aliasing samples per pixel
+    /// Anti-aliasing samples per pixel (default: 4)
     #[arg(
         long,
         value_name = "N",
-        default_value_t = DEFAULT_AA_SAMPLES,
         value_parser = clap::value_parser!(u32).range(1..)
     )]
-    pub aa_samples: u32,
+    pub aa_samples: Option<u32>,
 
     /// Disable diffuse shading
     #[arg(long)]
@@ -52,6 +51,10 @@ pub struct Cli {
     /// Disable anti-aliasing
     #[arg(long)]
     pub no_anti_aliasing: bool,
+
+    /// Disable refraction
+    #[arg(long)]
+    pub no_refraction: bool,
 }
 
 impl Cli {
@@ -63,19 +66,24 @@ impl Cli {
             Some(level) => RenderOptions::from_quality(level),
             None => RenderOptions::default(),
         };
-        options.set_aa_samples(self.aa_samples);
+        if let Some(samples) = self.aa_samples {
+            options.set_aa_samples(samples);
+        }
         let disabled = [
             (self.no_diffuse, Feature::Diffuse),
             (self.no_shadow, Feature::Shadows),
             (self.no_soft_shadow, Feature::SoftShadows),
             (self.no_reflection, Feature::Reflections),
             (self.no_gamma, Feature::Gamma),
-            (self.no_anti_aliasing, Feature::AntiAliasing),
+            (self.no_refraction, Feature::Refraction),
         ];
         for (flag, feature) in disabled {
             if flag {
                 options.disable(feature);
             }
+        }
+        if self.no_anti_aliasing {
+            options.set_aa_samples(1);
         }
         options
     }
@@ -84,6 +92,7 @@ impl Cli {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustrace::options::DEFAULT_AA_SAMPLES;
 
     fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
         Cli::try_parse_from(std::iter::once("rustrace").chain(args.iter().copied()))
@@ -101,6 +110,30 @@ mod tests {
     #[test]
     fn aa_samples_flag_sets_sample_count() {
         let cli = parse(&["--aa-samples", "9", "scene.json"]).unwrap();
+        assert_eq!(cli.options().aa_samples(), 9);
+        assert!(cli.options().has(Feature::AntiAliasing));
+    }
+
+    #[test]
+    fn aa_samples_one_equals_no_anti_aliasing() {
+        let one = parse(&["--aa-samples", "1", "scene.json"]).unwrap();
+        let off = parse(&["--no-anti-aliasing", "scene.json"]).unwrap();
+        assert_eq!(one.options(), off.options());
+        assert!(!one.options().has(Feature::AntiAliasing));
+        assert_eq!(one.options().aa_samples(), 1);
+    }
+
+    #[test]
+    fn no_anti_aliasing_overrides_aa_samples() {
+        let cli = parse(&["--aa-samples", "9", "--no-anti-aliasing", "scene.json"]).unwrap();
+        assert!(!cli.options().has(Feature::AntiAliasing));
+        assert_eq!(cli.options().aa_samples(), 1);
+    }
+
+    #[test]
+    fn aa_samples_above_one_enables_anti_aliasing() {
+        let cli = parse(&["-q", "0", "--aa-samples", "9", "scene.json"]).unwrap();
+        assert!(cli.options().has(Feature::AntiAliasing));
         assert_eq!(cli.options().aa_samples(), 9);
     }
 
@@ -153,7 +186,15 @@ mod tests {
     fn no_anti_aliasing_flag_disables_anti_aliasing() {
         let cli = parse(&["--no-anti-aliasing", "scene.json"]).unwrap();
         assert!(!cli.options().has(Feature::AntiAliasing));
+        assert_eq!(cli.options().aa_samples(), 1);
         assert!(cli.options().has(Feature::Gamma));
+    }
+
+    #[test]
+    fn no_refraction_flag_disables_refraction() {
+        let cli = parse(&["--no-refraction", "scene.json"]).unwrap();
+        assert!(!cli.options().has(Feature::Refraction));
+        assert!(cli.options().has(Feature::Reflections));
     }
 
     #[test]

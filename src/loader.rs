@@ -61,9 +61,9 @@ mod tests {
     #[test]
     fn loads_the_bundled_sample_scene() {
         let scene = load_scene("scenes/simple.json").expect("sample scene should load");
-        assert_eq!(scene.image.width, 400);
-        assert_eq!(scene.image.height, 300);
-        assert_eq!(scene.objects.len(), 3);
+        assert_eq!(scene.image.width, 800);
+        assert_eq!(scene.image.height, 600);
+        assert_eq!(scene.objects.len(), 4);
         assert_eq!(scene.lights.len(), 1);
     }
 }

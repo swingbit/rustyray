@@ -12,6 +12,10 @@ fn default_shininess() -> f64 {
     1.0
 }
 
+fn default_refractive_index() -> f64 {
+    1.0
+}
+
 /// How a surface responds to light.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Material {
@@ -24,7 +28,13 @@ pub struct Material {
     pub shininess: f64,
     #[serde(default)]
     pub reflectivity: f64,
-    // later: transparency, refractive_index, emissive
+    /// Fraction of light transmitted through the surface (0 = opaque, 1 = clear).
+    #[serde(default)]
+    pub transparency: f64,
+    /// Index of refraction of the material (1.0 = air, 1.5 = glass, 1.33 = water).
+    #[serde(default = "default_refractive_index")]
+    pub refractive_index: f64,
+    // later: emissive
 }
 
 impl Material {
@@ -35,6 +45,8 @@ impl Material {
             specular: [0.0, 0.0, 0.0],
             shininess: default_shininess(),
             reflectivity: 0.0,
+            transparency: 0.0,
+            refractive_index: default_refractive_index(),
         }
     }
 
@@ -45,6 +57,8 @@ impl Material {
             specular: [1.0, 1.0, 1.0],
             shininess,
             reflectivity: 0.0,
+            transparency: 0.0,
+            refractive_index: default_refractive_index(),
         }
     }
 
@@ -55,12 +69,55 @@ impl Material {
             specular: [1.0, 1.0, 1.0],
             shininess: 100.0,
             reflectivity: 1.0,
+            transparency: 0.0,
+            refractive_index: default_refractive_index(),
         }
+    }
+
+    /// A transparent surface with the given refractive index.
+    pub fn transparent(albedo: Color, refractive_index: f64) -> Self {
+        Self {
+            albedo,
+            specular: [1.0, 1.0, 1.0],
+            shininess: 100.0,
+            reflectivity: 0.0,
+            transparency: 1.0,
+            refractive_index,
+        }
+    }
+
+    /// Glass: transparent with refractive index 1.5.
+    pub fn glass(albedo: Color) -> Self {
+        Self::transparent(albedo, 1.5)
+    }
+
+    /// Water: transparent with refractive index 1.33.
+    pub fn water(albedo: Color) -> Self {
+        Self::transparent(albedo, 1.33)
     }
 }
 
 impl Default for Material {
     fn default() -> Self {
         Self::matte(default_color())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glass_preset_is_transparent() {
+        let glass = Material::glass([1.0, 1.0, 1.0]);
+        assert_eq!(glass.transparency, 1.0);
+        assert_eq!(glass.refractive_index, 1.5);
+    }
+
+    #[test]
+    fn water_preset_has_water_ior() {
+        let water = Material::water([1.0, 1.0, 1.0]);
+        assert_eq!(water.transparency, 1.0);
+        assert_eq!(water.refractive_index, 1.33);
     }
 }

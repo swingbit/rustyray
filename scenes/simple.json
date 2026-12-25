@@ -33,6 +33,16 @@
       }
     },
     {
+      "type": "sphere",
+      "center": [-0.6, 0.0, -1.5],
+      "radius": 0.4,
+      "material": {
+        "color": [1.0, 1.0, 1.0],
+        "transparency": 1.0,
+        "refractive_index": 1.33
+      }
+    },
+    {
       "type": "plane",
       "point": [0.0, -1.0, 0.0],
       "normal": [0.0, 1.0, 0.0],

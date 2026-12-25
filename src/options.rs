@@ -18,17 +18,19 @@ pub enum Feature {
     Reflections,
     Gamma,
     AntiAliasing,
+    Refraction,
 }
 
 impl Feature {
     /// Every feature, in quality-level order.
-    pub const ALL: [Feature; 6] = [
+    pub const ALL: [Feature; 7] = [
         Feature::Diffuse,
         Feature::Shadows,
         Feature::SoftShadows,
         Feature::Reflections,
         Feature::Gamma,
         Feature::AntiAliasing,
+        Feature::Refraction,
     ];
 
     /// The quality level at which this feature is enabled.
@@ -45,6 +47,7 @@ impl Feature {
             Feature::Reflections => "reflections",
             Feature::Gamma => "gamma",
             Feature::AntiAliasing => "anti_aliasing",
+            Feature::Refraction => "refraction",
         }
     }
 }
@@ -109,8 +112,11 @@ impl RenderOptions {
     }
 
     /// Set the number of anti-aliasing samples per pixel (at least 1).
+    ///
+    /// One sample disables anti-aliasing; more than one enables it.
     pub fn set_aa_samples(&mut self, samples: u32) {
         self.aa_samples = samples.max(1);
+        self.set(Feature::AntiAliasing, self.aa_samples > 1);
     }
 }
 
@@ -166,14 +172,21 @@ mod tests {
     }
 
     #[test]
-    fn aa_samples_default_and_setter() {
+    fn aa_samples_control_anti_aliasing() {
         let mut options = RenderOptions::default();
         assert_eq!(options.aa_samples(), DEFAULT_AA_SAMPLES);
+        assert!(options.has(Feature::AntiAliasing));
+
+        options.set_aa_samples(1);
+        assert_eq!(options.aa_samples(), 1);
+        assert!(!options.has(Feature::AntiAliasing));
 
         options.set_aa_samples(9);
         assert_eq!(options.aa_samples(), 9);
+        assert!(options.has(Feature::AntiAliasing));
 
         options.set_aa_samples(0);
         assert_eq!(options.aa_samples(), 1);
+        assert!(!options.has(Feature::AntiAliasing));
     }
 }

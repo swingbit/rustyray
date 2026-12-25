@@ -1,10 +1,10 @@
 //! Turning a [`Scene`] into an image.
 
 use crate::camera::CameraBasis;
-use crate::color::{color_blend, Color};
+use crate::color::{color_blend, color_mul, Color};
 use crate::image::Image;
-use crate::intersect::closest_hit;
-use crate::math::Ray;
+use crate::intersect::{closest_hit, Hit};
+use crate::math::{Ray, Vec3};
 use crate::options::{Feature, RenderOptions};
 use crate::rng::Rng;
 use crate::scene::Scene;
@@ -90,16 +90,84 @@ fn trace(
 
     let local = shade(scene, &hit, ray, options, rng);
 
-    if !options.has(Feature::Reflections) || hit.material.reflectivity <= 0.0 || depth == 0 {
+    if depth == 0 {
+        return local;
+    }
+
+    let transparency = hit.material.transparency.clamp(0.0, 1.0);
+    if options.has(Feature::Refraction) && transparency > 0.0 {
+        return trace_transparent(scene, ray, &hit, options, rng, depth, local, transparency);
+    }
+
+    if !options.has(Feature::Reflections) || hit.material.reflectivity <= 0.0 {
         return local;
     }
 
     let reflectivity = hit.material.reflectivity.clamp(0.0, 1.0);
     let reflected_dir = ray.direction.reflect(hit.normal);
-    let reflected_ray = Ray::new(hit.point + hit.normal * 1e-4, reflected_dir);
+    let reflected_ray = Ray::new(hit.point + reflected_dir * 1e-4, reflected_dir);
     let reflected = trace(scene, &reflected_ray, options, rng, depth - 1);
 
     color_blend(local, reflected, reflectivity)
+}
+
+/// Trace reflection and refraction through a transparent surface.
+fn trace_transparent(
+    scene: &Scene,
+    ray: &Ray,
+    hit: &Hit,
+    options: &RenderOptions,
+    rng: &mut Rng,
+    depth: u32,
+    local: Color,
+    transparency: f64,
+) -> Color {
+    let ior = hit.material.refractive_index.max(1.0);
+    // Orient the normal against the incoming ray and pick the index ratio.
+    let (normal, eta) = if ray.direction.dot(hit.normal) < 0.0 {
+        (hit.normal, 1.0 / ior)
+    } else {
+        (hit.normal * -1.0, ior)
+    };
+    let cos_i = (-ray.direction.dot(normal)).clamp(0.0, 1.0);
+
+    let reflected_dir = ray.direction.reflect(normal);
+    let reflected_ray = Ray::new(hit.point + reflected_dir * 1e-4, reflected_dir);
+    let reflected = trace(scene, &reflected_ray, options, rng, depth - 1);
+
+    let transmitted = match refract(ray.direction, normal, eta) {
+        Some(refracted_dir) => {
+            let refracted_ray = Ray::new(hit.point + refracted_dir * 1e-4, refracted_dir);
+            let refracted = trace(scene, &refracted_ray, options, rng, depth - 1);
+            let fresnel = fresnel_reflectance(cos_i, ior);
+            color_blend(refracted, reflected, fresnel)
+        }
+        // Total internal reflection: all light is reflected.
+        None => reflected,
+    };
+
+    let tinted = color_mul(transmitted, hit.material.albedo);
+    color_blend(local, tinted, transparency)
+}
+
+/// Refract `direction` across `normal` with index ratio `eta` (n1 / n2).
+///
+/// `normal` must point against `direction`. Returns `None` on total internal
+/// reflection.
+fn refract(direction: Vec3, normal: Vec3, eta: f64) -> Option<Vec3> {
+    let cos_i = -direction.dot(normal);
+    let sin2_t = eta * eta * (1.0 - cos_i * cos_i);
+    if sin2_t > 1.0 {
+        return None;
+    }
+    let cos_t = (1.0 - sin2_t).sqrt();
+    Some((direction * eta + normal * (eta * cos_i - cos_t)).normalized())
+}
+
+/// Schlick's approximation of Fresnel reflectance.
+fn fresnel_reflectance(cos_i: f64, ior: f64) -> f64 {
+    let r0 = ((1.0 - ior) / (1.0 + ior)).powi(2);
+    r0 + (1.0 - r0) * (1.0 - cos_i).powi(5)
 }
 
 #[cfg(test)]
@@ -191,5 +259,63 @@ mod tests {
         let image_on = render(&scene, &on);
 
         assert_ne!(image_off.pixels[0], image_on.pixels[0]);
+    }
+
+    #[test]
+    fn refracts_at_normal_incidence() {
+        let direction = Vec3::new(0.0, 0.0, -1.0);
+        let normal = Vec3::new(0.0, 0.0, 1.0);
+        let refracted = refract(direction, normal, 1.0 / 1.5).unwrap();
+        assert!((refracted.z + 1.0).abs() < 1e-9);
+        assert!(refracted.x.abs() < 1e-9);
+        assert!(refracted.y.abs() < 1e-9);
+    }
+
+    #[test]
+    fn total_internal_reflection_returns_none() {
+        let direction = Vec3::new(0.8, 0.0, -0.6);
+        let normal = Vec3::new(0.0, 0.0, 1.0);
+        assert!(refract(direction, normal, 1.5).is_none());
+    }
+
+    #[test]
+    fn fresnel_at_normal_incidence_is_about_four_percent() {
+        let fresnel = fresnel_reflectance(1.0, 1.5);
+        assert!((fresnel - 0.04).abs() < 1e-3);
+    }
+
+    #[test]
+    fn glass_sphere_transmits_the_background() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glass([1.0, 1.0, 1.0]),
+        });
+        let scene = test_scene(vec![sphere], vec![]);
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+
+        let mut rng = Rng::new(1);
+        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
+        assert!((color[0] - 0.1).abs() < 1e-6);
+        assert!((color[1] - 0.2).abs() < 1e-6);
+        assert!((color[2] - 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn refraction_can_be_disabled() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glass([1.0, 1.0, 1.0]),
+        });
+        let scene = test_scene(vec![sphere], vec![]);
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let mut options = RenderOptions::default();
+        options.disable(Feature::Refraction);
+
+        let mut rng = Rng::new(1);
+        let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);
+        // Without refraction, the glass behaves like an opaque matte surface.
+        assert!((color[0] - 0.05).abs() < 1e-9);
     }
 }
