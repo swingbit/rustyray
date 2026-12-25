@@ -16,6 +16,7 @@ Options:
       --no-shadow         Disable shadows
       --no-soft-shadow    Disable soft shadows (use hard shadows)
       --no-reflection     Disable reflections
+      --no-gamma          Disable gamma
   -h, --help              Show this help
 
 Individual --no-* flags override the quality level.";
@@ -32,6 +33,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
     let mut no_shadow = false;
     let mut no_soft_shadow = false;
     let mut no_reflection = false;
+    let mut no_gamma = false;
     let mut positional: Vec<String> = Vec::new();
 
     let mut i = 0;
@@ -49,6 +51,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
             "--no-shadow" => no_shadow = true,
             "--no-soft-shadow" => no_soft_shadow = true,
             "--no-reflection" => no_reflection = true,
+            "--no-gamma" => no_gamma = true,
             _ if arg.starts_with("--quality=") => {
                 quality = Some(parse_quality(&arg["--quality=".len()..])?);
             }
@@ -85,6 +88,9 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
     }
     if no_reflection {
         options.reflections = false;
+    }
+    if no_gamma {
+        options.gamma = false;
     }
 
     Ok(Cli {
@@ -141,6 +147,13 @@ mod tests {
         let cli = parse_args(&args(&["-q", "3", "--no-soft-shadow", "scene.json"])).unwrap();
         assert!(cli.options.shadows);
         assert!(!cli.options.soft_shadows);
+    }
+
+    #[test]
+    fn no_gamma_flag_disables_gamma() {
+        let cli = parse_args(&args(&["--no-gamma", "scene.json"])).unwrap();
+        assert!(!cli.options.gamma);
+        assert!(cli.options.diffuse);
     }
 
     #[test]

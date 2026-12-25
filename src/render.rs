@@ -24,7 +24,12 @@ pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
         for x in 0..width {
             let ray = camera.ray_for_pixel(x, y, width, height);
             let mut rng = Rng::new(pixel_seed(x, y));
-            image.set(x, y, trace(scene, &ray, options, &mut rng, MAX_DEPTH));
+            image.set(
+                x,
+                y,
+                trace(scene, &ray, options, &mut rng, MAX_DEPTH),
+                options.gamma,
+            );
         }
     }
 

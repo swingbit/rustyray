@@ -300,6 +300,7 @@ mod tests {
             shadows: true,
             soft_shadows: false,
             reflections: false,
+            gamma: false,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -349,6 +350,7 @@ mod tests {
             shadows: true,
             soft_shadows: true,
             reflections: false,
+            gamma: false,
         };
         let hit = Hit {
             t: 0.0,

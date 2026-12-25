@@ -1,6 +1,6 @@
 //! A simple RGB image buffer and PPM encoding.
 
-use crate::color::Color;
+use crate::color::{Color, linear_to_srgb};
 
 /// A simple RGB image buffer.
 pub struct Image {
@@ -20,12 +20,15 @@ impl Image {
     }
 
     /// Store a linear color (each channel in `0.0..=1.0`) at pixel `(x, y)`.
-    pub fn set(&mut self, x: u32, y: u32, color: Color) {
+    ///
+    /// When `gamma` is true the color is sRGB-encoded for display; otherwise
+    /// the linear value is written directly.
+    pub fn set(&mut self, x: u32, y: u32, color: Color, gamma: bool) {
         let index = (y * self.width + x) as usize;
         self.pixels[index] = [
-            to_byte(color[0]),
-            to_byte(color[1]),
-            to_byte(color[2]),
+            to_byte(color[0], gamma),
+            to_byte(color[1], gamma),
+            to_byte(color[2], gamma),
         ];
     }
 
@@ -40,6 +43,34 @@ impl Image {
     }
 }
 
-fn to_byte(channel: f64) -> u8 {
-    (channel.clamp(0.0, 1.0) * 255.0).round() as u8
+fn to_byte(channel: f64, gamma: bool) -> u8 {
+    let clamped = channel.clamp(0.0, 1.0);
+    let encoded = if gamma { linear_to_srgb(clamped) } else { clamped };
+    (encoded * 255.0).round() as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gamma_encodes_midtones_brighter() {
+        let mut image = Image::new(1, 1);
+        image.set(0, 0, [0.5, 0.5, 0.5], true);
+        assert_eq!(image.pixels[0], [188, 188, 188]);
+    }
+
+    #[test]
+    fn no_gamma_writes_linear_values() {
+        let mut image = Image::new(1, 1);
+        image.set(0, 0, [0.5, 0.5, 0.5], false);
+        assert_eq!(image.pixels[0], [128, 128, 128]);
+    }
+
+    #[test]
+    fn channels_are_clamped_before_encoding() {
+        let mut image = Image::new(1, 1);
+        image.set(0, 0, [-0.5, 2.0, 0.0], true);
+        assert_eq!(image.pixels[0], [0, 255, 0]);
+    }
 }

@@ -22,3 +22,21 @@ pub fn color_blend(a: Color, b: Color, t: f64) -> Color {
         a[2] * (1.0 - t) + b[2] * t,
     ]
 }
+
+/// Encode a linear channel (0..=1) for an sRGB display.
+pub fn linear_to_srgb(c: f64) -> f64 {
+    if c <= 0.0031308 {
+        12.92 * c
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Decode an sRGB channel (0..=1) back to linear light.
+pub fn srgb_to_linear(c: f64) -> f64 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
