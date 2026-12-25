@@ -25,11 +25,7 @@ impl Image {
     /// the linear value is written directly.
     pub fn set(&mut self, x: u32, y: u32, color: Color, gamma: bool) {
         let index = (y * self.width + x) as usize;
-        self.pixels[index] = [
-            to_byte(color[0], gamma),
-            to_byte(color[1], gamma),
-            to_byte(color[2], gamma),
-        ];
+        self.pixels[index] = to_pixel(color, gamma);
     }
 
     /// Encode the image as a binary PPM (P6) file.
@@ -41,6 +37,15 @@ impl Image {
         }
         out
     }
+}
+
+/// Encode a linear color as an 8-bit pixel, optionally applying sRGB gamma.
+pub fn to_pixel(color: Color, gamma: bool) -> [u8; 3] {
+    [
+        to_byte(color[0], gamma),
+        to_byte(color[1], gamma),
+        to_byte(color[2], gamma),
+    ]
 }
 
 fn to_byte(channel: f64, gamma: bool) -> u8 {

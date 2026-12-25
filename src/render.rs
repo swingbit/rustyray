@@ -1,8 +1,10 @@
 //! Turning a [`Scene`] into an image.
 
+use rayon::prelude::*;
+
 use crate::camera::CameraBasis;
 use crate::color::{color_blend, color_mul, Color};
-use crate::image::Image;
+use crate::image::{to_pixel, Image};
 use crate::intersect::{closest_hit, Hit};
 use crate::math::{Ray, Vec3};
 use crate::options::{Feature, RenderOptions};
@@ -14,15 +16,23 @@ use crate::shading::shade;
 const MAX_DEPTH: u32 = 5;
 
 /// Render the scene, supersampling each pixel when anti-aliasing is enabled.
+///
+/// Pixels are independent, so they are rendered in parallel with rayon.
 pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
     let width = scene.image.width;
     let height = scene.image.height;
     let mut image = Image::new(width, height);
     let camera = CameraBasis::new(&scene.camera, width, height);
     let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
+    let gamma = options.has(Feature::Gamma);
 
-    for y in 0..height {
-        for x in 0..width {
+    image
+        .pixels
+        .par_iter_mut()
+        .enumerate()
+        .for_each(|(index, pixel)| {
+            let x = (index % width as usize) as u32;
+            let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
             let color = if anti_aliasing {
                 sample_pixel(scene, &camera, options, &mut rng, x, y, width, height)
@@ -30,9 +40,8 @@ pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
                 let ray = camera.ray_for_pixel(x, y, width, height);
                 trace(scene, &ray, options, &mut rng, MAX_DEPTH)
             };
-            image.set(x, y, color, options.has(Feature::Gamma));
-        }
-    }
+            *pixel = to_pixel(color, gamma);
+        });
 
     image
 }
@@ -317,5 +326,20 @@ mod tests {
         let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);
         // Without refraction, the glass behaves like an opaque matte surface.
         assert!((color[0] - 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rendering_is_deterministic() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glossy([1.0, 0.0, 0.0], 10.0),
+        });
+        let scene = test_scene(vec![sphere], vec![]);
+        let options = RenderOptions::default();
+
+        let first = render(&scene, &options);
+        let second = render(&scene, &options);
+        assert_eq!(first.pixels, second.pixels);
     }
 }
