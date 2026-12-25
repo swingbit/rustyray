@@ -6,8 +6,8 @@
     "fov_degrees": 60.0
   },
   "image": {
-    "width": 400,
-    "height": 300
+    "width": 800,
+    "height": 600
   },
   "background": [0.1, 0.1, 0.15],
   "objects": [

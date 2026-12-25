@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Parser;
-use rustrace::options::{Feature, RenderOptions};
+use rustrace::options::{Feature, RenderOptions, DEFAULT_AA_SAMPLES};
 
 /// A small ray tracer.
 #[derive(Debug, Parser)]
@@ -19,6 +19,15 @@ pub struct Cli {
     /// Cumulative quality level (default: best)
     #[arg(short, long, value_name = "LEVEL")]
     pub quality: Option<u8>,
+
+    /// Anti-aliasing samples per pixel
+    #[arg(
+        long,
+        value_name = "N",
+        default_value_t = DEFAULT_AA_SAMPLES,
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub aa_samples: u32,
 
     /// Disable diffuse shading
     #[arg(long)]
@@ -54,6 +63,7 @@ impl Cli {
             Some(level) => RenderOptions::from_quality(level),
             None => RenderOptions::default(),
         };
+        options.set_aa_samples(self.aa_samples);
         let disabled = [
             (self.no_diffuse, Feature::Diffuse),
             (self.no_shadow, Feature::Shadows),
@@ -85,6 +95,18 @@ mod tests {
         assert_eq!(cli.scene_path, PathBuf::from("scene.json"));
         assert_eq!(cli.output_path, PathBuf::from("output.ppm"));
         assert_eq!(cli.options(), RenderOptions::default());
+        assert_eq!(cli.options().aa_samples(), DEFAULT_AA_SAMPLES);
+    }
+
+    #[test]
+    fn aa_samples_flag_sets_sample_count() {
+        let cli = parse(&["--aa-samples", "9", "scene.json"]).unwrap();
+        assert_eq!(cli.options().aa_samples(), 9);
+    }
+
+    #[test]
+    fn rejects_zero_aa_samples() {
+        assert!(parse(&["--aa-samples", "0", "scene.json"]).is_err());
     }
 
     #[test]

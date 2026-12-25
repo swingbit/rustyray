@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+/// Default number of anti-aliasing samples per pixel.
+pub const DEFAULT_AA_SAMPLES: u32 = 4;
+
 /// A single rendering feature that can be toggled on or off.
 ///
 /// Variants are ordered by quality level: the level of a feature is its
@@ -54,6 +57,7 @@ impl Feature {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderOptions {
     enabled: u8,
+    aa_samples: u32,
 }
 
 impl Default for RenderOptions {
@@ -73,7 +77,10 @@ impl RenderOptions {
                 enabled |= 1 << feature as u8;
             }
         }
-        Self { enabled }
+        Self {
+            enabled,
+            aa_samples: DEFAULT_AA_SAMPLES,
+        }
     }
 
     /// Whether `feature` is enabled.
@@ -95,6 +102,16 @@ impl RenderOptions {
     pub fn disable(&mut self, feature: Feature) {
         self.set(feature, false);
     }
+
+    /// Number of anti-aliasing samples per pixel.
+    pub fn aa_samples(self) -> u32 {
+        self.aa_samples
+    }
+
+    /// Set the number of anti-aliasing samples per pixel (at least 1).
+    pub fn set_aa_samples(&mut self, samples: u32) {
+        self.aa_samples = samples.max(1);
+    }
 }
 
 impl fmt::Display for RenderOptions {
@@ -105,7 +122,7 @@ impl fmt::Display for RenderOptions {
             }
             write!(f, "{}={}", feature.name(), self.has(*feature))?;
         }
-        Ok(())
+        write!(f, ", aa_samples={}", self.aa_samples)
     }
 }
 
@@ -146,5 +163,17 @@ mod tests {
         options.disable(Feature::Shadows);
         assert!(!options.has(Feature::Shadows));
         assert!(options.has(Feature::Diffuse));
+    }
+
+    #[test]
+    fn aa_samples_default_and_setter() {
+        let mut options = RenderOptions::default();
+        assert_eq!(options.aa_samples(), DEFAULT_AA_SAMPLES);
+
+        options.set_aa_samples(9);
+        assert_eq!(options.aa_samples(), 9);
+
+        options.set_aa_samples(0);
+        assert_eq!(options.aa_samples(), 1);
     }
 }
