@@ -1,14 +1,33 @@
 //! `rustrace` — a small, incremental ray tracer.
 //!
-//! The crate is split into a few focused modules so each concept can be
-//! learned and extended on its own:
+//! The crate is split into focused modules so each concept can be learned and
+//! extended on its own:
 //!
-//! - [`math`]   — vectors and rays (the geometry primitives).
-//! - [`scene`]  — the in-memory scene description (camera, objects, lights).
-//! - [`loader`] — reads a scene from a JSON file.
-//! - [`render`] — turns a scene into an image (starts with primary rays only).
+//! - [`math`]      — vectors and rays.
+//! - [`color`]     — linear RGB colors and color arithmetic.
+//! - [`scene`]     — the in-memory scene description (camera, objects, lights).
+//! - [`material`]  — surface materials and presets.
+//! - [`loader`]    — reads a scene from a JSON file.
+//! - [`camera`]    — camera basis and primary-ray generation.
+//! - [`intersect`] — ray–object intersection and closest-hit search.
+//! - [`shading`]   — diffuse, specular, and shadow calculations.
+//! - [`options`]   — which rendering features to enable.
+//! - [`rng`]       — deterministic sampling.
+//! - [`image`]     — image buffer and PPM encoding.
+//! - [`render`]    — turns a scene into an image.
 
+pub mod camera;
+pub mod color;
+pub mod image;
+pub mod intersect;
 pub mod loader;
+pub mod material;
 pub mod math;
+pub mod options;
 pub mod render;
+pub mod rng;
 pub mod scene;
+pub mod shading;
+
+#[cfg(test)]
+mod test_util;

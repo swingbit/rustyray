@@ -49,6 +49,11 @@ impl Vec3 {
             self * (1.0 / len)
         }
     }
+
+    /// Reflect this direction about a unit normal.
+    pub fn reflect(self, normal: Self) -> Self {
+        self - normal * (2.0 * self.dot(normal))
+    }
 }
 
 impl Add for Vec3 {
