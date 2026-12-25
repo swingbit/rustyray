@@ -14,6 +14,9 @@ cargo run -- scenes/simple.json output.ppm
 Then open `output.ppm` in an image viewer (or convert it, e.g.
 `convert output.ppm output.png`).
 
+Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a
+single thread.
+
 ## Scene format
 
 ```json
