@@ -3,7 +3,7 @@
 use crate::color::{color_add, color_mul, color_scale, Color};
 use crate::intersect::{closest_hit, Hit};
 use crate::math::{Ray, Vec3};
-use crate::options::RenderOptions;
+use crate::options::{Feature, RenderOptions};
 use crate::rng::Rng;
 use crate::scene::{Light, Scene};
 
@@ -23,11 +23,11 @@ pub fn shade(
     rng: &mut Rng,
 ) -> Color {
     // Fast path: no lighting and no shadows means the flat surface color.
-    if !options.diffuse && !options.shadows {
+    if !options.has(Feature::Diffuse) && !options.has(Feature::Shadows) {
         return hit.material.albedo;
     }
 
-    if !options.diffuse {
+    if !options.has(Feature::Diffuse) {
         return flat_shadowed_color(scene, hit, options, rng);
     }
 
@@ -107,11 +107,11 @@ fn light_visibility(
     options: &RenderOptions,
     rng: &mut Rng,
 ) -> f64 {
-    if !options.shadows {
+    if !options.has(Feature::Shadows) {
         return 1.0;
     }
 
-    if options.soft_shadows && light.radius > 0.0 {
+    if options.has(Feature::SoftShadows) && light.radius > 0.0 {
         soft_visibility(scene, hit, light, rng)
     } else if is_occluded(scene, hit, dir, distance) {
         0.0
@@ -295,13 +295,11 @@ mod tests {
             radius: 0.0,
         };
         let scene = test_scene(vec![sphere, plane], vec![light]);
-        let options = RenderOptions {
-            diffuse: false,
-            shadows: true,
-            soft_shadows: false,
-            reflections: false,
-            gamma: false,
-        };
+        let mut options = RenderOptions::default();
+        options.disable(Feature::Diffuse);
+        options.disable(Feature::SoftShadows);
+        options.disable(Feature::Reflections);
+        options.disable(Feature::Gamma);
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         // Point on the plane directly under the sphere: shadowed.
@@ -345,13 +343,10 @@ mod tests {
             radius: 5.0,
         };
         let scene = test_scene(vec![sphere, plane], vec![light]);
-        let options = RenderOptions {
-            diffuse: false,
-            shadows: true,
-            soft_shadows: true,
-            reflections: false,
-            gamma: false,
-        };
+        let mut options = RenderOptions::default();
+        options.disable(Feature::Diffuse);
+        options.disable(Feature::Reflections);
+        options.disable(Feature::Gamma);
         let hit = Hit {
             t: 0.0,
             point: Vec3::new(1.1, -1.0, 0.0),

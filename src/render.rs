@@ -5,7 +5,7 @@ use crate::color::{color_blend, Color};
 use crate::image::Image;
 use crate::intersect::closest_hit;
 use crate::math::Ray;
-use crate::options::RenderOptions;
+use crate::options::{Feature, RenderOptions};
 use crate::rng::Rng;
 use crate::scene::Scene;
 use crate::shading::shade;
@@ -28,7 +28,7 @@ pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
                 x,
                 y,
                 trace(scene, &ray, options, &mut rng, MAX_DEPTH),
-                options.gamma,
+                options.has(Feature::Gamma),
             );
         }
     }
@@ -55,7 +55,7 @@ fn trace(
 
     let local = shade(scene, &hit, ray, options, rng);
 
-    if !options.reflections || hit.material.reflectivity <= 0.0 || depth == 0 {
+    if !options.has(Feature::Reflections) || hit.material.reflectivity <= 0.0 || depth == 0 {
         return local;
     }
 
@@ -127,10 +127,8 @@ mod tests {
         });
         let scene = test_scene(vec![sphere], vec![]);
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
-        let options = RenderOptions {
-            reflections: false,
-            ..RenderOptions::default()
-        };
+        let mut options = RenderOptions::default();
+        options.disable(Feature::Reflections);
 
         let mut rng = Rng::new(1);
         let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);

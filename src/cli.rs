@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Parser;
-use rustrace::options::RenderOptions;
+use rustrace::options::{Feature, RenderOptions};
 
 /// A small ray tracer.
 #[derive(Debug, Parser)]
@@ -39,6 +39,10 @@ pub struct Cli {
     /// Disable gamma correction
     #[arg(long)]
     pub no_gamma: bool,
+
+    /// Disable anti-aliasing
+    #[arg(long)]
+    pub no_anti_aliasing: bool,
 }
 
 impl Cli {
@@ -50,20 +54,18 @@ impl Cli {
             Some(level) => RenderOptions::from_quality(level),
             None => RenderOptions::default(),
         };
-        if self.no_diffuse {
-            options.diffuse = false;
-        }
-        if self.no_shadow {
-            options.shadows = false;
-        }
-        if self.no_soft_shadow {
-            options.soft_shadows = false;
-        }
-        if self.no_reflection {
-            options.reflections = false;
-        }
-        if self.no_gamma {
-            options.gamma = false;
+        let disabled = [
+            (self.no_diffuse, Feature::Diffuse),
+            (self.no_shadow, Feature::Shadows),
+            (self.no_soft_shadow, Feature::SoftShadows),
+            (self.no_reflection, Feature::Reflections),
+            (self.no_gamma, Feature::Gamma),
+            (self.no_anti_aliasing, Feature::AntiAliasing),
+        ];
+        for (flag, feature) in disabled {
+            if flag {
+                options.disable(feature);
+            }
         }
         options
     }
@@ -107,22 +109,29 @@ mod tests {
     #[test]
     fn no_flags_override_quality() {
         let cli = parse(&["-q", "2", "--no-shadow", "scene.json"]).unwrap();
-        assert!(cli.options().diffuse);
-        assert!(!cli.options().shadows);
+        assert!(cli.options().has(Feature::Diffuse));
+        assert!(!cli.options().has(Feature::Shadows));
     }
 
     #[test]
     fn soft_shadow_flag_overrides_quality() {
         let cli = parse(&["-q", "3", "--no-soft-shadow", "scene.json"]).unwrap();
-        assert!(cli.options().shadows);
-        assert!(!cli.options().soft_shadows);
+        assert!(cli.options().has(Feature::Shadows));
+        assert!(!cli.options().has(Feature::SoftShadows));
     }
 
     #[test]
     fn no_gamma_flag_disables_gamma() {
         let cli = parse(&["--no-gamma", "scene.json"]).unwrap();
-        assert!(!cli.options().gamma);
-        assert!(cli.options().diffuse);
+        assert!(!cli.options().has(Feature::Gamma));
+        assert!(cli.options().has(Feature::Diffuse));
+    }
+
+    #[test]
+    fn no_anti_aliasing_flag_disables_anti_aliasing() {
+        let cli = parse(&["--no-anti-aliasing", "scene.json"]).unwrap();
+        assert!(!cli.options().has(Feature::AntiAliasing));
+        assert!(cli.options().has(Feature::Gamma));
     }
 
     #[test]

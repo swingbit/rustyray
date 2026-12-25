@@ -2,6 +2,50 @@
 
 use std::fmt;
 
+/// A single rendering feature that can be toggled on or off.
+///
+/// Variants are ordered by quality level: the level of a feature is its
+/// discriminant plus one, so `Diffuse` is level 1 and `AntiAliasing` is level 6.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Feature {
+    Diffuse,
+    Shadows,
+    SoftShadows,
+    Reflections,
+    Gamma,
+    AntiAliasing,
+}
+
+impl Feature {
+    /// Every feature, in quality-level order.
+    pub const ALL: [Feature; 6] = [
+        Feature::Diffuse,
+        Feature::Shadows,
+        Feature::SoftShadows,
+        Feature::Reflections,
+        Feature::Gamma,
+        Feature::AntiAliasing,
+    ];
+
+    /// The quality level at which this feature is enabled.
+    pub const fn level(self) -> u8 {
+        self as u8 + 1
+    }
+
+    /// The name used in `Display` output.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Feature::Diffuse => "diffuse",
+            Feature::Shadows => "shadows",
+            Feature::SoftShadows => "soft_shadows",
+            Feature::Reflections => "reflections",
+            Feature::Gamma => "gamma",
+            Feature::AntiAliasing => "anti_aliasing",
+        }
+    }
+}
+
 /// Which rendering features to enable.
 ///
 /// The default enables every feature (best quality). Individual features can
@@ -9,57 +53,59 @@ use std::fmt;
 /// [`RenderOptions::from_quality`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderOptions {
-    /// Apply Lambertian diffuse lighting and Blinn-Phong specular highlights.
-    pub diffuse: bool,
-    /// Cast shadow rays toward each light.
-    pub shadows: bool,
-    /// Sample area lights for soft shadows. Only applies when `shadows` is on.
-    pub soft_shadows: bool,
-    /// Trace reflected rays.
-    pub reflections: bool,
-    /// Gamma
-    pub gamma: bool,
+    enabled: u8,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self {
-            diffuse: true,
-            shadows: true,
-            soft_shadows: true,
-            reflections: true,
-            gamma: true
-        }
+        Self::from_quality(u8::MAX)
     }
 }
 
 impl RenderOptions {
     /// Build options from a cumulative quality level.
     ///
-    /// - `0`: flat surface color only
-    /// - `1`: + diffuse shading
-    /// - `2`: + shadows
-    /// - `3`: + soft shadows
-    /// - `4`: + reflections
-    /// - `5`: + gamma correction
+    /// Level `n` enables every feature whose [`Feature::level`] is at most `n`.
     pub fn from_quality(level: u8) -> Self {
-        Self {
-            diffuse: level >= 1,
-            shadows: level >= 2,
-            soft_shadows: level >= 3,
-            reflections: level >= 4,
-            gamma: level >= 5,
+        let mut enabled = 0;
+        for feature in Feature::ALL {
+            if level >= feature.level() {
+                enabled |= 1 << feature as u8;
+            }
         }
+        Self { enabled }
+    }
+
+    /// Whether `feature` is enabled.
+    pub fn has(self, feature: Feature) -> bool {
+        self.enabled & (1 << feature as u8) != 0
+    }
+
+    /// Enable or disable `feature`.
+    pub fn set(&mut self, feature: Feature, enabled: bool) {
+        let bit = 1 << feature as u8;
+        if enabled {
+            self.enabled |= bit;
+        } else {
+            self.enabled &= !bit;
+        }
+    }
+
+    /// Disable `feature`.
+    pub fn disable(&mut self, feature: Feature) {
+        self.set(feature, false);
     }
 }
 
 impl fmt::Display for RenderOptions {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "diffuse={}, shadows={}, soft_shadows={}, reflections={}, gamma={}",
-            self.diffuse, self.shadows, self.soft_shadows, self.reflections, self.gamma
-        )
+        for (i, feature) in Feature::ALL.iter().enumerate() {
+            if i > 0 {
+                write!(f, ", ")?;
+            }
+            write!(f, "{}={}", feature.name(), self.has(*feature))?;
+        }
+        Ok(())
     }
 }
 
@@ -69,23 +115,36 @@ mod tests {
 
     #[test]
     fn quality_levels_are_cumulative() {
-        let q0 = RenderOptions::from_quality(0);
-        assert!(!q0.diffuse && !q0.shadows && !q0.soft_shadows && !q0.reflections && !q0.gamma);
+        for level in 0..=Feature::ALL.len() as u8 {
+            let options = RenderOptions::from_quality(level);
+            for feature in Feature::ALL {
+                assert_eq!(
+                    options.has(feature),
+                    level >= feature.level(),
+                    "feature {} at quality {level}",
+                    feature.name()
+                );
+            }
+        }
+    }
 
-        let q1 = RenderOptions::from_quality(1);
-        assert!(q1.diffuse && !q1.shadows && !q1.soft_shadows && !q1.reflections && !q1.gamma);
+    #[test]
+    fn default_enables_every_feature() {
+        let options = RenderOptions::default();
+        for feature in Feature::ALL {
+            assert!(
+                options.has(feature),
+                "feature {} should be enabled",
+                feature.name()
+            );
+        }
+    }
 
-        let q2 = RenderOptions::from_quality(2);
-        assert!(q2.diffuse && q2.shadows && !q2.soft_shadows && !q2.reflections && !q2.gamma);
-
-        let q3 = RenderOptions::from_quality(3);
-        assert!(q3.diffuse && q3.shadows && q3.soft_shadows && !q3.reflections && !q3.gamma);
-
-        let q4 = RenderOptions::from_quality(4);
-        assert!(q4.diffuse && q4.shadows && q4.soft_shadows && q4.reflections && !q4.gamma);
-
-        let q5 = RenderOptions::from_quality(5);
-        assert!(q5.diffuse && q5.shadows && q5.soft_shadows && q5.reflections && q5.gamma);
-
+    #[test]
+    fn disable_turns_a_feature_off() {
+        let mut options = RenderOptions::default();
+        options.disable(Feature::Shadows);
+        assert!(!options.has(Feature::Shadows));
+        assert!(options.has(Feature::Diffuse));
     }
 }
