@@ -100,8 +100,8 @@ mod tests {
 
     #[test]
     fn defaults_to_best_quality() {
-        let cli = parse(&["scene.json"]).unwrap();
-        assert_eq!(cli.scene_path, PathBuf::from("scene.json"));
+        let cli = parse(&["scene.yaml"]).unwrap();
+        assert_eq!(cli.scene_path, PathBuf::from("scene.yaml"));
         assert_eq!(cli.output_path, PathBuf::from("output.ppm"));
         assert_eq!(cli.options(), RenderOptions::default());
         assert_eq!(cli.options().aa_samples(), DEFAULT_AA_SAMPLES);
@@ -109,15 +109,15 @@ mod tests {
 
     #[test]
     fn aa_samples_flag_sets_sample_count() {
-        let cli = parse(&["--aa-samples", "9", "scene.json"]).unwrap();
+        let cli = parse(&["--aa-samples", "9", "scene.yaml"]).unwrap();
         assert_eq!(cli.options().aa_samples(), 9);
         assert!(cli.options().has(Feature::AntiAliasing));
     }
 
     #[test]
     fn aa_samples_one_equals_no_anti_aliasing() {
-        let one = parse(&["--aa-samples", "1", "scene.json"]).unwrap();
-        let off = parse(&["--no-anti-aliasing", "scene.json"]).unwrap();
+        let one = parse(&["--aa-samples", "1", "scene.yaml"]).unwrap();
+        let off = parse(&["--no-anti-aliasing", "scene.yaml"]).unwrap();
         assert_eq!(one.options(), off.options());
         assert!(!one.options().has(Feature::AntiAliasing));
         assert_eq!(one.options().aa_samples(), 1);
@@ -125,66 +125,66 @@ mod tests {
 
     #[test]
     fn no_anti_aliasing_overrides_aa_samples() {
-        let cli = parse(&["--aa-samples", "9", "--no-anti-aliasing", "scene.json"]).unwrap();
+        let cli = parse(&["--aa-samples", "9", "--no-anti-aliasing", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::AntiAliasing));
         assert_eq!(cli.options().aa_samples(), 1);
     }
 
     #[test]
     fn aa_samples_above_one_enables_anti_aliasing() {
-        let cli = parse(&["-q", "0", "--aa-samples", "9", "scene.json"]).unwrap();
+        let cli = parse(&["-q", "0", "--aa-samples", "9", "scene.yaml"]).unwrap();
         assert!(cli.options().has(Feature::AntiAliasing));
         assert_eq!(cli.options().aa_samples(), 9);
     }
 
     #[test]
     fn rejects_zero_aa_samples() {
-        assert!(parse(&["--aa-samples", "0", "scene.json"]).is_err());
+        assert!(parse(&["--aa-samples", "0", "scene.yaml"]).is_err());
     }
 
     #[test]
     fn quality_level_sets_cumulative_features() {
-        let cli = parse(&["-q", "0", "scene.json"]).unwrap();
+        let cli = parse(&["-q", "0", "scene.yaml"]).unwrap();
         assert_eq!(cli.options(), RenderOptions::from_quality(0));
 
-        let cli = parse(&["-q", "2", "scene.json", "out.ppm"]).unwrap();
+        let cli = parse(&["-q", "2", "scene.yaml", "out.ppm"]).unwrap();
         assert_eq!(cli.options(), RenderOptions::from_quality(2));
         assert_eq!(cli.output_path, PathBuf::from("out.ppm"));
     }
 
     #[test]
     fn quality_accepts_attached_and_equals_forms() {
-        let attached = parse(&["-q3", "scene.json"]).unwrap();
+        let attached = parse(&["-q3", "scene.yaml"]).unwrap();
         assert_eq!(attached.options(), RenderOptions::from_quality(3));
 
-        let equals = parse(&["--quality=3", "scene.json"]).unwrap();
+        let equals = parse(&["--quality=3", "scene.yaml"]).unwrap();
         assert_eq!(equals.options(), RenderOptions::from_quality(3));
     }
 
     #[test]
     fn no_flags_override_quality() {
-        let cli = parse(&["-q", "2", "--no-shadow", "scene.json"]).unwrap();
+        let cli = parse(&["-q", "2", "--no-shadow", "scene.yaml"]).unwrap();
         assert!(cli.options().has(Feature::Diffuse));
         assert!(!cli.options().has(Feature::Shadows));
     }
 
     #[test]
     fn soft_shadow_flag_overrides_quality() {
-        let cli = parse(&["-q", "3", "--no-soft-shadow", "scene.json"]).unwrap();
+        let cli = parse(&["-q", "3", "--no-soft-shadow", "scene.yaml"]).unwrap();
         assert!(cli.options().has(Feature::Shadows));
         assert!(!cli.options().has(Feature::SoftShadows));
     }
 
     #[test]
     fn no_gamma_flag_disables_gamma() {
-        let cli = parse(&["--no-gamma", "scene.json"]).unwrap();
+        let cli = parse(&["--no-gamma", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::Gamma));
         assert!(cli.options().has(Feature::Diffuse));
     }
 
     #[test]
     fn no_anti_aliasing_flag_disables_anti_aliasing() {
-        let cli = parse(&["--no-anti-aliasing", "scene.json"]).unwrap();
+        let cli = parse(&["--no-anti-aliasing", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::AntiAliasing));
         assert_eq!(cli.options().aa_samples(), 1);
         assert!(cli.options().has(Feature::Gamma));
@@ -192,14 +192,14 @@ mod tests {
 
     #[test]
     fn no_refraction_flag_disables_refraction() {
-        let cli = parse(&["--no-refraction", "scene.json"]).unwrap();
+        let cli = parse(&["--no-refraction", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::Refraction));
         assert!(cli.options().has(Feature::Reflections));
     }
 
     #[test]
     fn rejects_unknown_option() {
-        assert!(parse(&["--bogus", "scene.json"]).is_err());
+        assert!(parse(&["--bogus", "scene.yaml"]).is_err());
     }
 
     #[test]

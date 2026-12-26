@@ -1,6 +1,6 @@
 //! Command-line entry point for `rustrace`.
 //!
-//! Usage: `rustrace [OPTIONS] <scene.json> [output.ppm]`
+//! Usage: `rustrace [OPTIONS] <scene.yaml> [output.ppm]`
 
 mod cli;
 

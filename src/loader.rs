@@ -1,4 +1,4 @@
-//! Loading a [`Scene`] from a JSON file.
+//! Loading a [`Scene`] from a YAML file.
 
 use std::fmt;
 use std::fs;
@@ -11,8 +11,8 @@ use crate::scene::Scene;
 pub enum SceneError {
     /// The file could not be read.
     Io { path: PathBuf, source: std::io::Error },
-    /// The file was read but is not valid scene JSON.
-    Parse { path: PathBuf, source: serde_json::Error },
+    /// The file was read but is not valid scene YAML.
+    Parse { path: PathBuf, source: serde_yaml_ng::Error },
 }
 
 impl fmt::Display for SceneError {
@@ -37,7 +37,7 @@ impl std::error::Error for SceneError {
     }
 }
 
-/// Read and parse a scene from a JSON file.
+/// Read and parse a scene from a YAML file.
 pub fn load_scene(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
     let path = path.as_ref();
 
@@ -46,7 +46,7 @@ pub fn load_scene(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
         source,
     })?;
 
-    let mut scene: Scene = serde_json::from_str(&contents).map_err(|source| SceneError::Parse {
+    let mut scene: Scene = serde_yaml_ng::from_str(&contents).map_err(|source| SceneError::Parse {
         path: path.to_path_buf(),
         source,
     })?;
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn loads_the_bundled_sample_scene() {
-        let scene = load_scene("scenes/simple.json").expect("sample scene should load");
+        let scene = load_scene("scenes/simple.yaml").expect("sample scene should load");
         assert_eq!(scene.image.width, 800);
         assert_eq!(scene.image.height, 600);
         assert_eq!(scene.objects.len(), 4);
@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn linearizes_srgb_colors_on_load() {
-        let scene = load_scene("scenes/simple.json").expect("sample scene should load");
+        let scene = load_scene("scenes/simple.yaml").expect("sample scene should load");
         assert!((scene.background[0] - srgb_to_linear(0.1)).abs() < 1e-9);
         assert!((scene.background[2] - srgb_to_linear(0.15)).abs() < 1e-9);
 

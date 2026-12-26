@@ -166,20 +166,20 @@ mod tests {
 
     #[test]
     fn deserializes_named_and_numeric_colors() {
-        let named: ColorWrapper = serde_json::from_str(r#"{"color": "red"}"#).unwrap();
+        let named: ColorWrapper = serde_yaml_ng::from_str(r#"{"color": "red"}"#).unwrap();
         assert_eq!(named.color, [1.0, 0.0, 0.0]);
 
         let numeric: ColorWrapper =
-            serde_json::from_str(r#"{"color": [0.1, 0.2, 0.3]}"#).unwrap();
+            serde_yaml_ng::from_str(r#"{"color": [0.1, 0.2, 0.3]}"#).unwrap();
         assert_eq!(numeric.color, [0.1, 0.2, 0.3]);
 
-        let gray: ColorWrapper = serde_json::from_str(r#"{"color": "gray"}"#).unwrap();
+        let gray: ColorWrapper = serde_yaml_ng::from_str(r#"{"color": "gray"}"#).unwrap();
         assert_eq!(gray.color, [0.5, 0.5, 0.5]);
     }
 
     #[test]
     fn rejects_unknown_color_names() {
-        let result: Result<ColorWrapper, _> = serde_json::from_str(r#"{"color": "chartreuse"}"#);
+        let result: Result<ColorWrapper, _> = serde_yaml_ng::from_str(r#"{"color": "chartreuse"}"#);
         assert!(result.is_err());
     }
 }

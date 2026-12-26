@@ -7,7 +7,7 @@
 //! - [`color`]     — linear RGB colors and color arithmetic.
 //! - [`scene`]     — the in-memory scene description (camera, objects, lights).
 //! - [`material`]  — surface materials and presets.
-//! - [`loader`]    — reads a scene from a JSON file.
+//! - [`loader`]    — reads a scene from a YAML file.
 //! - [`camera`]    — camera basis and primary-ray generation.
 //! - [`intersect`] — ray–object intersection and closest-hit search.
 //! - [`shading`]   — diffuse, specular, and shadow calculations.

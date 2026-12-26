@@ -1,6 +1,6 @@
 //! The scene description: what the renderer needs to draw an image.
 //!
-//! These types mirror the JSON scene file and are deserialized with `serde`.
+//! These types mirror the YAML scene file and are deserialized with `serde`.
 //! New object types (planes, triangles, ...) can be added to [`Object`] as the
 //! ray tracer grows.
 
@@ -10,7 +10,7 @@ use crate::color::{color_to_linear, Color};
 use crate::material::{default_color, Material};
 use crate::math::Vec3;
 
-/// A complete scene loaded from a JSON file.
+/// A complete scene loaded from a YAML file.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Scene {
     pub camera: Camera,
@@ -89,7 +89,7 @@ pub struct ImageSettings {
 
 /// Anything that can be hit by a ray.
 ///
-/// The `type` field in JSON selects the variant, e.g. `"type": "sphere"`.
+/// The `type` field in YAML selects the variant, e.g. `type: sphere`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Object {
