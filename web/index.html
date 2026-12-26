@@ -16,58 +16,36 @@
     <div class="column">
       <section class="panel editor-panel">
         <div class="panel-header">
-          <h2>Scene (YAML)</h2>
+          <h2>Scene</h2>
           <button id="reset-scene" type="button" class="secondary">Reset</button>
         </div>
         <textarea id="scene-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-      </section>
-
-      <section class="panel options-panel">
-        <div class="panel-header">
-          <h2>Options</h2>
-        </div>
-        <div class="options-grid">
-          <label class="field">
-            <span>Quality preset</span>
-            <select id="quality">
-              <option value="custom">Custom</option>
-              <option value="7">7 — everything</option>
-              <option value="6">6 — gamma</option>
-              <option value="5">5 — refraction</option>
-              <option value="4">4 — reflections</option>
-              <option value="3">3 — soft shadows</option>
-              <option value="2">2 — shadows</option>
-              <option value="1">1 — diffuse</option>
-              <option value="0">0 — flat color</option>
-            </select>
-          </label>
-          <label class="field">
+        <div class="options-bar">
+          <div class="features">
+            <label><input type="checkbox" id="feature-diffuse" checked> Diffuse</label>
+            <label><input type="checkbox" id="feature-shadows" checked> Shadows</label>
+            <label><input type="checkbox" id="feature-soft-shadows" checked> Soft shadows</label>
+            <label><input type="checkbox" id="feature-reflections" checked> Reflections</label>
+            <label><input type="checkbox" id="feature-refraction" checked> Refraction</label>
+            <label><input type="checkbox" id="feature-gamma" checked> Gamma</label>
+            <label><input type="checkbox" id="feature-anti-aliasing" checked> Anti-aliasing</label>
+          </div>
+          <label class="inline-field">
             <span>AA samples</span>
             <input id="aa-samples" type="number" min="1" max="64" step="1" value="4">
           </label>
         </div>
-        <fieldset class="features">
-          <legend>Features</legend>
-          <label><input type="checkbox" id="feature-diffuse" checked> Diffuse</label>
-          <label><input type="checkbox" id="feature-shadows" checked> Shadows</label>
-          <label><input type="checkbox" id="feature-soft-shadows" checked> Soft shadows</label>
-          <label><input type="checkbox" id="feature-reflections" checked> Reflections</label>
-          <label><input type="checkbox" id="feature-refraction" checked> Refraction</label>
-          <label><input type="checkbox" id="feature-gamma" checked> Gamma</label>
-          <label><input type="checkbox" id="feature-anti-aliasing" checked> Anti-aliasing</label>
-        </fieldset>
-        <div class="actions">
-          <button id="render" type="button" class="primary">Render</button>
-          <span class="hint">Ctrl/⌘ + Enter</span>
-        </div>
-        <p id="status" class="status" role="status" aria-live="polite"></p>
       </section>
     </div>
 
     <section class="panel preview-panel">
       <div class="panel-header">
         <h2>Preview</h2>
-        <a id="download" class="button secondary disabled" download="rustrace.png" aria-disabled="true">Download PNG</a>
+        <div class="preview-actions">
+          <span id="status" class="status" role="status" aria-live="polite"></span>
+          <button id="render" type="button" class="primary" title="Ctrl/⌘ + Enter">Render</button>
+          <a id="download" class="button secondary disabled" download="rustrace.png" aria-disabled="true">Download PNG</a>
+        </div>
       </div>
       <div class="preview">
         <canvas id="preview" aria-label="Rendered image" hidden></canvas>

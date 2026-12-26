@@ -1,17 +1,16 @@
 "use strict";
 
 const FEATURES = [
-  { key: "diffuse", level: 1 },
-  { key: "shadows", level: 2 },
-  { key: "soft_shadows", level: 3 },
-  { key: "reflections", level: 4 },
-  { key: "refraction", level: 5 },
-  { key: "gamma", level: 6 },
-  { key: "anti_aliasing", level: 7 },
+  "diffuse",
+  "shadows",
+  "soft_shadows",
+  "reflections",
+  "refraction",
+  "gamma",
+  "anti_aliasing",
 ];
 
 const editor = document.getElementById("scene-editor");
-const qualitySelect = document.getElementById("quality");
 const aaSamplesInput = document.getElementById("aa-samples");
 const renderButton = document.getElementById("render");
 const resetButton = document.getElementById("reset-scene");
@@ -21,9 +20,9 @@ const placeholder = document.getElementById("placeholder");
 const downloadLink = document.getElementById("download");
 
 const checkboxes = Object.fromEntries(
-  FEATURES.map((feature) => [
-    feature.key,
-    document.getElementById(`feature-${feature.key.replace(/_/g, "-")}`),
+  FEATURES.map((key) => [
+    key,
+    document.getElementById(`feature-${key.replace(/_/g, "-")}`),
   ]),
 );
 
@@ -32,6 +31,7 @@ let rendering = false;
 
 function setStatus(message, kind = "") {
   statusEl.textContent = message;
+  statusEl.title = message;
   statusEl.className = kind ? `status ${kind}` : "status";
 }
 
@@ -39,29 +39,6 @@ function setBusy(busy) {
   rendering = busy;
   renderButton.disabled = busy;
   renderButton.textContent = busy ? "Rendering…" : "Render";
-}
-
-function applyQuality(level) {
-  for (const feature of FEATURES) {
-    checkboxes[feature.key].checked = level >= feature.level;
-  }
-  if (checkboxes.anti_aliasing.checked && Number(aaSamplesInput.value) < 2) {
-    aaSamplesInput.value = "2";
-  }
-  qualitySelect.value = String(level);
-}
-
-function syncQualityPreset() {
-  for (let level = FEATURES.length; level >= 0; level -= 1) {
-    const matches = FEATURES.every(
-      (feature) => checkboxes[feature.key].checked === (level >= feature.level),
-    );
-    if (matches) {
-      qualitySelect.value = String(level);
-      return;
-    }
-  }
-  qualitySelect.value = "custom";
 }
 
 function syncAntiAliasingFromSamples() {
@@ -72,8 +49,8 @@ function syncAntiAliasingFromSamples() {
 
 function collectOptions() {
   const features = {};
-  for (const feature of FEATURES) {
-    features[feature.key] = checkboxes[feature.key].checked;
+  for (const key of FEATURES) {
+    features[key] = checkboxes[key].checked;
   }
   return {
     aa_samples: Number(aaSamplesInput.value),
@@ -225,27 +202,20 @@ async function loadInitialScene() {
   }
 }
 
-qualitySelect.addEventListener("change", () => {
-  if (qualitySelect.value === "custom") return;
-  applyQuality(Number(qualitySelect.value));
-});
-
-for (const feature of FEATURES) {
-  checkboxes[feature.key].addEventListener("change", () => {
-    if (feature.key === "anti_aliasing") {
+for (const key of FEATURES) {
+  checkboxes[key].addEventListener("change", () => {
+    if (key === "anti_aliasing") {
       if (checkboxes.anti_aliasing.checked) {
         if (Number(aaSamplesInput.value) < 2) aaSamplesInput.value = "2";
       } else {
         aaSamplesInput.value = "1";
       }
     }
-    syncQualityPreset();
   });
 }
 
 aaSamplesInput.addEventListener("change", () => {
   syncAntiAliasingFromSamples();
-  syncQualityPreset();
 });
 
 renderButton.addEventListener("click", renderScene);
@@ -263,5 +233,5 @@ editor.addEventListener("keydown", (event) => {
   }
 });
 
-applyQuality(7);
+syncAntiAliasingFromSamples();
 loadInitialScene();
