@@ -37,10 +37,7 @@ impl Scene {
             light.color = color_to_linear(light.color);
         }
         for object in &mut self.objects {
-            let material = match object {
-                Object::Sphere(sphere) => &mut sphere.material,
-                Object::Plane(plane) => &mut plane.material,
-            };
+            let material = object.material_mut();
             material.albedo = color_to_linear(material.albedo);
             material.specular = color_to_linear(material.specular);
         }
@@ -95,6 +92,34 @@ pub struct ImageSettings {
 pub enum Object {
     Sphere(Sphere),
     Plane(Plane),
+    Box(BoxShape),
+    Cylinder(Cylinder),
+    Cone(Cone),
+    Disk(Disk),
+}
+
+impl Object {
+    pub fn material(&self) -> &Material {
+        match self {
+            Object::Sphere(sphere) => &sphere.material,
+            Object::Plane(plane) => &plane.material,
+            Object::Box(box_shape) => &box_shape.material,
+            Object::Cylinder(cylinder) => &cylinder.material,
+            Object::Cone(cone) => &cone.material,
+            Object::Disk(disk) => &disk.material,
+        }
+    }
+
+    pub fn material_mut(&mut self) -> &mut Material {
+        match self {
+            Object::Sphere(sphere) => &mut sphere.material,
+            Object::Plane(plane) => &mut plane.material,
+            Object::Box(box_shape) => &mut box_shape.material,
+            Object::Cylinder(cylinder) => &mut cylinder.material,
+            Object::Cone(cone) => &mut cone.material,
+            Object::Disk(disk) => &mut disk.material,
+        }
+    }
 }
 
 /// A sphere primitive.
@@ -113,6 +138,56 @@ pub struct Plane {
     pub material: Material,
 }
 
+/// An axis-aligned box primitive.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BoxShape {
+    pub center: [f64; 3],
+    /// Full extents along the X, Y, and Z axes.
+    pub size: [f64; 3],
+    pub material: Material,
+}
+
+/// A finite cylinder primitive.
+///
+/// The cylinder is centered at `center`, extends `height / 2` in both
+/// directions along `axis`, and has radius `radius`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cylinder {
+    pub center: [f64; 3],
+    pub radius: f64,
+    pub height: f64,
+    #[serde(default = "default_axis")]
+    pub axis: [f64; 3],
+    pub material: Material,
+}
+
+/// A finite cone primitive.
+///
+/// The base is at `center - axis * height / 2` and the apex is at
+/// `center + axis * height / 2`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Cone {
+    pub center: [f64; 3],
+    pub radius: f64,
+    pub height: f64,
+    #[serde(default = "default_axis")]
+    pub axis: [f64; 3],
+    pub material: Material,
+}
+
+/// A flat circular disk primitive.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Disk {
+    pub center: [f64; 3],
+    pub normal: [f64; 3],
+    pub radius: f64,
+    pub material: Material,
+}
+
+fn default_axis() -> [f64; 3] {
+    [0.0, 1.0, 0.0]
+}
+
 impl Sphere {
     pub fn center(&self) -> Vec3 {
         Vec3::from_array(self.center)
@@ -122,6 +197,46 @@ impl Sphere {
 impl Plane {
     pub fn point(&self) -> Vec3 {
         Vec3::from_array(self.point)
+    }
+
+    pub fn normal(&self) -> Vec3 {
+        Vec3::from_array(self.normal)
+    }
+}
+
+impl BoxShape {
+    pub fn center(&self) -> Vec3 {
+        Vec3::from_array(self.center)
+    }
+
+    pub fn size(&self) -> Vec3 {
+        Vec3::from_array(self.size)
+    }
+}
+
+impl Cylinder {
+    pub fn center(&self) -> Vec3 {
+        Vec3::from_array(self.center)
+    }
+
+    pub fn axis(&self) -> Vec3 {
+        Vec3::from_array(self.axis)
+    }
+}
+
+impl Cone {
+    pub fn center(&self) -> Vec3 {
+        Vec3::from_array(self.center)
+    }
+
+    pub fn axis(&self) -> Vec3 {
+        Vec3::from_array(self.axis)
+    }
+}
+
+impl Disk {
+    pub fn center(&self) -> Vec3 {
+        Vec3::from_array(self.center)
     }
 
     pub fn normal(&self) -> Vec3 {

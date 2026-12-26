@@ -54,6 +54,18 @@ impl Vec3 {
     pub fn reflect(self, normal: Self) -> Self {
         self - normal * (2.0 * self.dot(normal))
     }
+
+    /// Build an orthonormal basis `(u, v, self)` for this unit vector.
+    pub fn orthonormal_basis(self) -> (Self, Self, Self) {
+        let helper = if self.x.abs() < 0.9 {
+            Self::new(1.0, 0.0, 0.0)
+        } else {
+            Self::new(0.0, 1.0, 0.0)
+        };
+        let u = self.cross(helper).normalized();
+        let v = self.cross(u).normalized();
+        (u, v, self)
+    }
 }
 
 impl Add for Vec3 {
@@ -80,6 +92,28 @@ impl Mul<f64> for Vec3 {
     }
 }
 
+/// Tolerance for treating a quadratic coefficient as zero.
+const QUADRATIC_EPSILON: f64 = 1e-12;
+
+/// Solve `a t^2 + b t + c = 0`, returning up to two real roots.
+pub fn quadratic_roots(a: f64, b: f64, c: f64) -> [Option<f64>; 2] {
+    if a.abs() > QUADRATIC_EPSILON {
+        let discriminant = b * b - 4.0 * a * c;
+        if discriminant < 0.0 {
+            return [None, None];
+        }
+        let sqrt_d = discriminant.sqrt();
+        [
+            Some((-b - sqrt_d) / (2.0 * a)),
+            Some((-b + sqrt_d) / (2.0 * a)),
+        ]
+    } else if b.abs() > QUADRATIC_EPSILON {
+        [Some(-c / b), None]
+    } else {
+        [None, None]
+    }
+}
+
 /// A ray: an origin and a (unit-length) direction.
 #[derive(Debug, Clone, Copy)]
 pub struct Ray {
@@ -98,5 +132,46 @@ impl Ray {
     /// The point at distance `t` along the ray.
     pub fn at(self, t: f64) -> Vec3 {
         self.origin + self.direction * t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quadratic_roots_solves_quadratics() {
+        let roots = quadratic_roots(1.0, -3.0, 2.0);
+        let mut values: Vec<f64> = roots.into_iter().flatten().collect();
+        values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(values.len(), 2);
+        assert!((values[0] - 1.0).abs() < 1e-9);
+        assert!((values[1] - 2.0).abs() < 1e-9);
+
+        let linear = quadratic_roots(0.0, 2.0, -4.0);
+        assert!((linear[0].unwrap() - 2.0).abs() < 1e-9);
+        assert!(linear[1].is_none());
+
+        assert_eq!(quadratic_roots(1.0, 0.0, 1.0), [None, None]);
+        assert_eq!(quadratic_roots(0.0, 0.0, 1.0), [None, None]);
+    }
+
+    #[test]
+    fn orthonormal_basis_is_orthonormal() {
+        for axis in [
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 2.0, 3.0).normalized(),
+        ] {
+            let (u, v, w) = axis.orthonormal_basis();
+            assert!((u.length() - 1.0).abs() < 1e-9);
+            assert!((v.length() - 1.0).abs() < 1e-9);
+            assert!((w.length() - 1.0).abs() < 1e-9);
+            assert!(u.dot(v).abs() < 1e-9);
+            assert!(u.dot(w).abs() < 1e-9);
+            assert!(v.dot(w).abs() < 1e-9);
+            assert!((u.cross(v) - w).length() < 1e-9);
+        }
     }
 }

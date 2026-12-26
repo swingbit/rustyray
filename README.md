@@ -12,6 +12,8 @@ cargo run -- scenes/simple.yaml output.ppm
 
 Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.ppm output.png`).
 
+`scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features.
+
 Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
 
 ## Web interface
@@ -52,3 +54,14 @@ lights:
 
 Colors in the scene file are interpreted as sRGB and converted to linear before rendering.
 The output image is sRGB-encoded. A color may be given as an sRGB triple or as a name such as `"red"`, `"gray"`, `"white"`, `"orange"`, etc.
+
+## Shapes
+
+Each object has a `type` and a `material`. Supported shapes:
+
+- `sphere`: `center`, `radius`
+- `plane`: `point`, `normal`
+- `box`: `center`, `size` (axis-aligned full extents)
+- `cylinder`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`)
+- `cone`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`); the base is at `center - axis * height / 2` and the apex at `center + axis * height / 2`
+- `disk`: `center`, `normal`, `radius`

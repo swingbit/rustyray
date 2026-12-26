@@ -1,0 +1,115 @@
+camera:
+  position: [0.0, 1.5, 4.8]
+  look_at: [0.0, -0.1, -1.0]
+  up: [0.0, 1.0, 0.0]
+  fov_degrees: 55.0
+
+image:
+  width: 800
+  height: 600
+
+background: [0.04, 0.05, 0.09]
+
+objects:
+  # Glossy, slightly reflective floor.
+  - type: plane
+    point: [0.0, -1.0, 0.0]
+    normal: [0.0, 1.0, 0.0]
+    material:
+      color: [0.22, 0.24, 0.30]
+      specular: [0.35, 0.35, 0.35]
+      shininess: 60.0
+      reflectivity: 0.25
+
+  # Centerpiece: glass sphere showing refraction and Fresnel reflection.
+  - type: sphere
+    center: [0.0, -0.1, -1.0]
+    radius: 0.9
+    material:
+      color: [0.85, 0.95, 1.0]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      transparency: 0.92
+      refractive_index: 1.5
+
+  # Glossy red sphere showing diffuse shading and a specular highlight.
+  - type: sphere
+    center: [-2.0, -0.3, -1.5]
+    radius: 0.7
+    material:
+      color: [0.9, 0.12, 0.12]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 80.0
+
+  # Mirror sphere showing reflections of the rest of the scene.
+  - type: sphere
+    center: [2.0, -0.2, -1.5]
+    radius: 0.8
+    material:
+      color: [0.95, 0.95, 0.95]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      reflectivity: 1.0
+
+  # Glossy yellow box.
+  - type: box
+    center: [-3.6, -0.5, -3.5]
+    size: [1.0, 1.0, 1.0]
+    material:
+      color: [0.95, 0.8, 0.15]
+      specular: [0.6, 0.6, 0.6]
+      shininess: 40.0
+      reflectivity: 0.2
+
+  # Glossy orange cone.
+  - type: cone
+    center: [1.4, -0.5, -3.5]
+    radius: 0.5
+    height: 1.0
+    material:
+      color: [1.0, 0.45, 0.1]
+      specular: [0.7, 0.7, 0.7]
+      shininess: 50.0
+      reflectivity: 0.15
+
+  # Water cylinder showing refraction with a lower refractive index.
+  - type: cylinder
+    center: [4.0, -0.5, -3.5]
+    radius: 0.4
+    height: 1.0
+    material:
+      color: [0.75, 0.9, 1.0]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      transparency: 0.9
+      refractive_index: 1.33
+
+  # Reflective cyan disk as a backdrop.
+  - type: disk
+    center: [0.0, 0.8, -5.5]
+    normal: [0.0, 0.0, 1.0]
+    radius: 1.8
+    material:
+      color: [0.1, 0.55, 0.75]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 100.0
+      reflectivity: 0.5
+
+lights:
+  # Warm key area light: soft shadows and highlights.
+  - position: [4.0, 5.0, 2.0]
+    color: [1.0, 0.95, 0.85]
+    intensity: 1.1
+    radius: 0.8
+
+  # Cool point light: hard shadows and colored fill.
+  - position: [-4.0, 3.0, 1.0]
+    color: [0.45, 0.65, 1.0]
+    intensity: 0.7
+    radius: 0.0
+
+  # Magenta rim area light: colored highlights and soft back shadows.
+  - position: [0.0, 4.0, -5.0]
+    color: [0.9, 0.4, 1.0]
+    intensity: 0.8
+    radius: 0.5
