@@ -17,7 +17,12 @@
       <section class="panel editor-panel">
         <div class="panel-header">
           <h2>Scene</h2>
-          <button id="reset-scene" type="button" class="secondary">Reset</button>
+          <div class="editor-actions">
+            <input id="scene-file" type="file" accept=".yaml,.yml,text/yaml,application/x-yaml" hidden>
+            <button id="open-scene" type="button" class="secondary">Open</button>
+            <button id="save-scene" type="button" class="secondary">Save</button>
+            <button id="reset-scene" type="button" class="secondary">Reset</button>
+          </div>
         </div>
         <textarea id="scene-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
         <div class="options-bar">

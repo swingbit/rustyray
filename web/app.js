@@ -14,6 +14,9 @@ const editor = document.getElementById("scene-editor");
 const aaSamplesInput = document.getElementById("aa-samples");
 const renderButton = document.getElementById("render");
 const resetButton = document.getElementById("reset-scene");
+const openButton = document.getElementById("open-scene");
+const saveButton = document.getElementById("save-scene");
+const fileInput = document.getElementById("scene-file");
 const statusEl = document.getElementById("status");
 const previewCanvas = document.getElementById("preview");
 const placeholder = document.getElementById("placeholder");
@@ -27,6 +30,7 @@ const checkboxes = Object.fromEntries(
 );
 
 let currentObjectUrl = null;
+let currentFileName = "scene.yaml";
 let rendering = false;
 
 function setStatus(message, kind = "") {
@@ -197,6 +201,7 @@ async function loadInitialScene() {
     const response = await fetch("/api/scene");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     editor.value = await response.text();
+    currentFileName = response.headers.get("X-Scene-Name") || "scene.yaml";
   } catch (error) {
     setStatus(`Could not load the initial scene: ${error.message}`, "error");
   }
@@ -220,6 +225,35 @@ aaSamplesInput.addEventListener("change", () => {
 
 renderButton.addEventListener("click", renderScene);
 resetButton.addEventListener("click", loadInitialScene);
+
+openButton.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files && fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  try {
+    editor.value = await file.text();
+    currentFileName = file.name;
+    setStatus(`Loaded ${file.name}`, "success");
+  } catch (error) {
+    setStatus(`Could not load ${file.name}: ${error.message}`, "error");
+  }
+});
+
+saveButton.addEventListener("click", () => {
+  const name = currentFileName || "scene.yaml";
+  const blob = new Blob([editor.value], { type: "text/yaml" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus(`Saved ${name}`, "success");
+});
 
 editor.addEventListener("keydown", (event) => {
   if (event.key === "Tab") {

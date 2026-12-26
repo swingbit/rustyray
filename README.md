@@ -20,7 +20,7 @@ Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a s
 cargo run --release -- --serve scenes/simple.yaml
 ```
 
-Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, and a PNG download button. Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
+Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, and a PNG download button. Use Open/Save in the editor header to load a YAML file from disk or download the current scene. Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
 
 ## Scene format
 

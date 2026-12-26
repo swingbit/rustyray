@@ -2,8 +2,8 @@
 //!
 //! The server exposes a single-page app plus two endpoints:
 //!
-//! - `GET /api/scene` returns the initial scene YAML.
-//! - `POST /api/render` renders a scene and returns a PNG image.
+//! - `GET /api/scene` returns the initial scene YAML and its suggested file name.
+//! - `POST /api/render` renders a scene and streams pixel updates.
 
 use std::io::{self, Read};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -25,27 +25,43 @@ const DEFAULT_SCENE: &str = include_str!("../scenes/simple.yaml");
 /// Upper bound on anti-aliasing samples accepted from the web interface.
 const MAX_AA_SAMPLES: u32 = 64;
 
+/// The scene shown when the web interface first loads.
+pub struct InitialScene {
+    /// YAML contents of the scene.
+    pub contents: String,
+    /// Suggested file name when saving the scene.
+    pub name: String,
+}
+
 /// Start the web interface and serve requests until the process is stopped.
 pub fn serve(
     host: &str,
     port: u16,
-    initial_scene: Option<String>,
+    initial_scene: Option<InitialScene>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let address = format!("{host}:{port}");
     let server = Server::http(&address)?;
-    let initial_scene = Arc::new(initial_scene.unwrap_or_else(|| DEFAULT_SCENE.to_string()));
+    let initial = initial_scene.unwrap_or_else(|| InitialScene {
+        contents: DEFAULT_SCENE.to_string(),
+        name: "simple.yaml".to_string(),
+    });
+    let initial_scene = Arc::new(initial.contents);
+    let initial_name = Arc::new(initial.name);
 
     println!("Web interface available at http://{address}");
 
     for request in server.incoming_requests() {
         let initial_scene = Arc::clone(&initial_scene);
-        thread::spawn(move || handle_request(request, initial_scene.as_str()));
+        let initial_name = Arc::clone(&initial_name);
+        thread::spawn(move || {
+            handle_request(request, initial_scene.as_str(), initial_name.as_str())
+        });
     }
 
     Ok(())
 }
 
-fn handle_request(request: Request, initial_scene: &str) {
+fn handle_request(request: Request, initial_scene: &str, initial_name: &str) {
     let method = request.method().clone();
     let path = request.url().split('?').next().unwrap_or("/").to_string();
 
@@ -57,12 +73,18 @@ fn handle_request(request: Request, initial_scene: &str) {
         (Method::Get, "/style.css") => {
             respond_text(request, 200, "text/css; charset=utf-8", STYLE_CSS)
         }
-        (Method::Get, "/api/scene") => {
-            respond_text(request, 200, "text/plain; charset=utf-8", initial_scene)
-        }
+        (Method::Get, "/api/scene") => respond_scene(request, initial_scene, initial_name),
         (Method::Post, "/api/render") => handle_render(request),
         _ => respond_text(request, 404, "text/plain; charset=utf-8", "not found"),
     }
+}
+
+fn respond_scene(request: Request, scene: &str, name: &str) {
+    let response = Response::from_data(scene.as_bytes().to_vec())
+        .with_status_code(200)
+        .with_header(header("Content-Type", "text/plain; charset=utf-8"))
+        .with_header(header("X-Scene-Name", name));
+    let _ = request.respond(response);
 }
 
 fn handle_render(mut request: Request) {

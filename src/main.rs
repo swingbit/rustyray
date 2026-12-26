@@ -19,7 +19,13 @@ fn main() -> ExitCode {
     if cli.serve {
         let initial_scene = match &cli.scene_path {
             Some(path) => match std::fs::read_to_string(path) {
-                Ok(contents) => Some(contents),
+                Ok(contents) => Some(rustrace::web::InitialScene {
+                    contents,
+                    name: path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "scene.yaml".to_string()),
+                }),
                 Err(err) => {
                     eprintln!("Failed to read scene '{}': {err}", path.display());
                     return ExitCode::FAILURE;
