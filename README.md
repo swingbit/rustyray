@@ -42,7 +42,5 @@ lights:
     intensity: 1.0
 ```
 
-YAML is a superset of JSON, so existing JSON scene files still parse.
-
 Colors in the scene file are interpreted as sRGB and converted to linear before rendering.
 The output image is sRGB-encoded. A color may be given as an sRGB triple or as a name such as `"red"`, `"gray"`, `"white"`, `"orange"`, etc.
