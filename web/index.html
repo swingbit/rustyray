@@ -18,10 +18,10 @@
         <div class="panel-header">
           <h2>Scene</h2>
           <div class="editor-actions">
-            <input id="scene-file" type="file" accept=".yaml,.yml,text/yaml,application/x-yaml" hidden>
-            <button id="open-scene" type="button" class="secondary">Open</button>
+            <select id="scene-select" aria-label="Scene file"></select>
+            <button id="load-scene" type="button" class="secondary">Load</button>
             <button id="save-scene" type="button" class="secondary">Save</button>
-            <button id="reset-scene" type="button" class="secondary">Reset</button>
+            <button id="save-as-scene" type="button" class="secondary">Save As</button>
           </div>
         </div>
         <textarea id="scene-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>

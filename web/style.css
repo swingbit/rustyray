@@ -113,6 +113,22 @@ main {
   gap: 8px;
 }
 
+.editor-actions select {
+  max-width: 180px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.editor-actions select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .editor-panel {
   flex: 1;
 }

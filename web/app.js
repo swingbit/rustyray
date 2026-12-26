@@ -13,10 +13,10 @@ const FEATURES = [
 const editor = document.getElementById("scene-editor");
 const aaSamplesInput = document.getElementById("aa-samples");
 const renderButton = document.getElementById("render");
-const resetButton = document.getElementById("reset-scene");
-const openButton = document.getElementById("open-scene");
+const sceneSelect = document.getElementById("scene-select");
+const loadButton = document.getElementById("load-scene");
 const saveButton = document.getElementById("save-scene");
-const fileInput = document.getElementById("scene-file");
+const saveAsButton = document.getElementById("save-as-scene");
 const statusEl = document.getElementById("status");
 const previewCanvas = document.getElementById("preview");
 const placeholder = document.getElementById("placeholder");
@@ -196,12 +196,78 @@ async function renderScene() {
   }
 }
 
+async function refreshSceneList(selectedName) {
+  try {
+    const response = await fetch("/api/scenes");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const text = await response.text();
+    const names = text
+      .split("\n")
+      .map((name) => name.trim())
+      .filter(Boolean);
+    if (selectedName && !names.includes(selectedName)) {
+      names.unshift(selectedName);
+    }
+    sceneSelect.replaceChildren(
+      ...names.map((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        return option;
+      }),
+    );
+    if (selectedName && names.includes(selectedName)) {
+      sceneSelect.value = selectedName;
+    } else if (names.length > 0) {
+      sceneSelect.value = names[0];
+    }
+  } catch (error) {
+    setStatus(`Could not list scenes: ${error.message}`, "error");
+  }
+}
+
+async function loadScene(name) {
+  try {
+    const response = await fetch(`/api/scenes/${encodeURIComponent(name)}`);
+    if (!response.ok) {
+      const message = (await response.text()).trim();
+      throw new Error(message || `HTTP ${response.status}`);
+    }
+    editor.value = await response.text();
+    currentFileName = name;
+    sceneSelect.value = name;
+    setStatus(`Loaded ${name}`, "success");
+  } catch (error) {
+    setStatus(`Could not load ${name}: ${error.message}`, "error");
+  }
+}
+
+async function saveScene(name) {
+  try {
+    const response = await fetch(`/api/scenes/${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "text/yaml" },
+      body: editor.value,
+    });
+    if (!response.ok) {
+      const message = (await response.text()).trim();
+      throw new Error(message || `HTTP ${response.status}`);
+    }
+    currentFileName = name;
+    await refreshSceneList(name);
+    setStatus(`Saved ${name}`, "success");
+  } catch (error) {
+    setStatus(`Could not save ${name}: ${error.message}`, "error");
+  }
+}
+
 async function loadInitialScene() {
   try {
     const response = await fetch("/api/scene");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     editor.value = await response.text();
     currentFileName = response.headers.get("X-Scene-Name") || "scene.yaml";
+    await refreshSceneList(currentFileName);
   } catch (error) {
     setStatus(`Could not load the initial scene: ${error.message}`, "error");
   }
@@ -224,35 +290,25 @@ aaSamplesInput.addEventListener("change", () => {
 });
 
 renderButton.addEventListener("click", renderScene);
-resetButton.addEventListener("click", loadInitialScene);
 
-openButton.addEventListener("click", () => fileInput.click());
-
-fileInput.addEventListener("change", async () => {
-  const file = fileInput.files && fileInput.files[0];
-  fileInput.value = "";
-  if (!file) return;
-  try {
-    editor.value = await file.text();
-    currentFileName = file.name;
-    setStatus(`Loaded ${file.name}`, "success");
-  } catch (error) {
-    setStatus(`Could not load ${file.name}: ${error.message}`, "error");
-  }
+loadButton.addEventListener("click", () => {
+  const name = sceneSelect.value;
+  if (name) loadScene(name);
 });
 
 saveButton.addEventListener("click", () => {
-  const name = currentFileName || "scene.yaml";
-  const blob = new Blob([editor.value], { type: "text/yaml" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus(`Saved ${name}`, "success");
+  const name = currentFileName || sceneSelect.value;
+  if (name) saveScene(name);
+});
+
+saveAsButton.addEventListener("click", () => {
+  const suggested = currentFileName || "scene.yaml";
+  const input = window.prompt("Save scene as", suggested);
+  if (!input) return;
+  const trimmed = input.trim();
+  if (!trimmed) return;
+  const name = /\.(yaml|yml)$/i.test(trimmed) ? trimmed : `${trimmed}.yaml`;
+  saveScene(name);
 });
 
 editor.addEventListener("keydown", (event) => {

@@ -1,11 +1,17 @@
 //! A small local web interface for editing scenes and rendering them.
 //!
-//! The server exposes a single-page app plus two endpoints:
+//! The server exposes a single-page app plus endpoints for scene files and
+//! rendering:
 //!
 //! - `GET /api/scene` returns the initial scene YAML and its suggested file name.
+//! - `GET /api/scenes` lists the YAML files in the scenes directory.
+//! - `GET /api/scenes/<name>` loads a scene file.
+//! - `POST /api/scenes/<name>` saves a scene file.
 //! - `POST /api/render` renders a scene and streams pixel updates.
 
+use std::fs;
 use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::thread;
@@ -37,6 +43,7 @@ pub struct InitialScene {
 pub fn serve(
     host: &str,
     port: u16,
+    scenes_dir: PathBuf,
     initial_scene: Option<InitialScene>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let address = format!("{host}:{port}");
@@ -47,23 +54,57 @@ pub fn serve(
     });
     let initial_scene = Arc::new(initial.contents);
     let initial_name = Arc::new(initial.name);
+    let scenes_dir = Arc::new(scenes_dir);
 
     println!("Web interface available at http://{address}");
+    println!("Scenes directory: {}", scenes_dir.display());
 
     for request in server.incoming_requests() {
         let initial_scene = Arc::clone(&initial_scene);
         let initial_name = Arc::clone(&initial_name);
+        let scenes_dir = Arc::clone(&scenes_dir);
         thread::spawn(move || {
-            handle_request(request, initial_scene.as_str(), initial_name.as_str())
+            handle_request(
+                request,
+                initial_scene.as_str(),
+                initial_name.as_str(),
+                scenes_dir.as_path(),
+            )
         });
     }
 
     Ok(())
 }
 
-fn handle_request(request: Request, initial_scene: &str, initial_name: &str) {
+fn handle_request(request: Request, initial_scene: &str, initial_name: &str, scenes_dir: &Path) {
     let method = request.method().clone();
     let path = request.url().split('?').next().unwrap_or("/").to_string();
+
+    if let Some(rest) = path.strip_prefix("/api/scenes/") {
+        let name = match percent_decode(rest) {
+            Some(name) => name,
+            None => {
+                respond_text(
+                    request,
+                    400,
+                    "text/plain; charset=utf-8",
+                    "invalid scene name",
+                );
+                return;
+            }
+        };
+        match method {
+            Method::Get => handle_load_scene(request, scenes_dir, &name),
+            Method::Post => handle_save_scene(request, scenes_dir, &name),
+            _ => respond_text(
+                request,
+                405,
+                "text/plain; charset=utf-8",
+                "method not allowed",
+            ),
+        }
+        return;
+    }
 
     match (method, path.as_str()) {
         (Method::Get, "/") => respond_text(request, 200, "text/html; charset=utf-8", INDEX_HTML),
@@ -74,6 +115,10 @@ fn handle_request(request: Request, initial_scene: &str, initial_name: &str) {
             respond_text(request, 200, "text/css; charset=utf-8", STYLE_CSS)
         }
         (Method::Get, "/api/scene") => respond_scene(request, initial_scene, initial_name),
+        (Method::Get, "/api/scenes") => {
+            let names = list_scenes(scenes_dir);
+            respond_text(request, 200, "text/plain; charset=utf-8", &names.join("\n"));
+        }
         (Method::Post, "/api/render") => handle_render(request),
         _ => respond_text(request, 404, "text/plain; charset=utf-8", "not found"),
     }
@@ -85,6 +130,117 @@ fn respond_scene(request: Request, scene: &str, name: &str) {
         .with_header(header("Content-Type", "text/plain; charset=utf-8"))
         .with_header(header("X-Scene-Name", name));
     let _ = request.respond(response);
+}
+
+fn handle_load_scene(request: Request, scenes_dir: &Path, name: &str) {
+    if !valid_scene_name(name) {
+        respond_text(
+            request,
+            400,
+            "text/plain; charset=utf-8",
+            "invalid scene name",
+        );
+        return;
+    }
+    match load_scene_file(scenes_dir, name) {
+        Ok(contents) => respond_text(request, 200, "text/plain; charset=utf-8", &contents),
+        Err(err) => respond_text(request, 404, "text/plain; charset=utf-8", &err),
+    }
+}
+
+fn handle_save_scene(mut request: Request, scenes_dir: &Path, name: &str) {
+    if !valid_scene_name(name) {
+        respond_text(
+            request,
+            400,
+            "text/plain; charset=utf-8",
+            "invalid scene name",
+        );
+        return;
+    }
+    let mut body = String::new();
+    if let Err(err) = request.as_reader().read_to_string(&mut body) {
+        respond_text(
+            request,
+            400,
+            "text/plain; charset=utf-8",
+            &format!("could not read request body: {err}"),
+        );
+        return;
+    }
+    match save_scene_file(scenes_dir, name, &body) {
+        Ok(()) => respond_text(request, 200, "text/plain; charset=utf-8", name),
+        Err(err) => respond_text(request, 500, "text/plain; charset=utf-8", &err),
+    }
+}
+
+fn list_scenes(scenes_dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = match fs::read_dir(scenes_dir) {
+        Ok(entries) => entries
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| valid_scene_name(name))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    names.sort();
+    names
+}
+
+fn load_scene_file(scenes_dir: &Path, name: &str) -> Result<String, String> {
+    if !valid_scene_name(name) {
+        return Err("invalid scene name".to_string());
+    }
+    fs::read_to_string(scenes_dir.join(name))
+        .map_err(|err| format!("could not read '{name}': {err}"))
+}
+
+fn save_scene_file(scenes_dir: &Path, name: &str, contents: &str) -> Result<(), String> {
+    if !valid_scene_name(name) {
+        return Err("invalid scene name".to_string());
+    }
+    fs::create_dir_all(scenes_dir)
+        .map_err(|err| format!("could not create scenes directory: {err}"))?;
+    fs::write(scenes_dir.join(name), contents)
+        .map_err(|err| format!("could not write '{name}': {err}"))
+}
+
+fn valid_scene_name(name: &str) -> bool {
+    if name.is_empty() || name.chars().any(|c| c.is_control()) {
+        return false;
+    }
+    let mut components = Path::new(name).components();
+    let is_single_normal = matches!(components.next(), Some(Component::Normal(_)))
+        && components.next().is_none();
+    if !is_single_normal {
+        return false;
+    }
+    matches!(
+        Path::new(name).extension().and_then(|ext| ext.to_str()),
+        Some("yaml" | "yml")
+    )
+}
+
+fn percent_decode(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let high = (bytes[i + 1] as char).to_digit(16)?;
+            let low = (bytes[i + 2] as char).to_digit(16)?;
+            out.push((high * 16 + low) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 fn handle_render(mut request: Request) {
@@ -358,5 +514,60 @@ mod tests {
             u32::from_le_bytes(bytes[first_frame_len..first_frame_len + 4].try_into().unwrap());
         assert_eq!(second_count, 1);
         assert_eq!(bytes.len(), first_frame_len + 4 + 7);
+    }
+
+    #[test]
+    fn valid_scene_names_are_single_yaml_files() {
+        assert!(valid_scene_name("simple.yaml"));
+        assert!(valid_scene_name("my scene.yml"));
+        assert!(!valid_scene_name(""));
+        assert!(!valid_scene_name("notes.txt"));
+        assert!(!valid_scene_name("../evil.yaml"));
+        assert!(!valid_scene_name("sub/evil.yaml"));
+        assert!(!valid_scene_name(".."));
+        assert!(!valid_scene_name("bad\nname.yaml"));
+    }
+
+    #[test]
+    fn percent_decoding_handles_escaped_names() {
+        assert_eq!(
+            percent_decode("my%20scene.yaml").as_deref(),
+            Some("my scene.yaml")
+        );
+        assert_eq!(
+            percent_decode("%2e%2e%2fevil.yaml").as_deref(),
+            Some("../evil.yaml")
+        );
+        assert_eq!(percent_decode("bad%2"), None);
+    }
+
+    #[test]
+    fn saves_and_loads_scene_files() {
+        let dir = std::env::temp_dir().join(format!("rustrace-web-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+
+        save_scene_file(&dir, "new.yaml", "camera: {}\n").unwrap();
+        assert_eq!(load_scene_file(&dir, "new.yaml").unwrap(), "camera: {}\n");
+        assert!(save_scene_file(&dir, "../evil.yaml", "x").is_err());
+        assert!(load_scene_file(&dir, "missing.yaml").is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lists_only_yaml_scene_files() {
+        let dir = std::env::temp_dir().join(format!("rustrace-web-list-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("b.yaml"), "b").unwrap();
+        fs::write(dir.join("a.yml"), "a").unwrap();
+        fs::write(dir.join("notes.txt"), "n").unwrap();
+
+        assert_eq!(
+            list_scenes(&dir),
+            vec!["a.yml".to_string(), "b.yaml".to_string()]
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

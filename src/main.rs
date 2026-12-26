@@ -6,6 +6,7 @@
 
 mod cli;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -17,23 +18,32 @@ fn main() -> ExitCode {
     let cli = cli::Cli::parse();
 
     if cli.serve {
-        let initial_scene = match &cli.scene_path {
-            Some(path) => match std::fs::read_to_string(path) {
-                Ok(contents) => Some(rustrace::web::InitialScene {
-                    contents,
-                    name: path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| "scene.yaml".to_string()),
-                }),
-                Err(err) => {
-                    eprintln!("Failed to read scene '{}': {err}", path.display());
-                    return ExitCode::FAILURE;
-                }
-            },
-            None => None,
+        let (scenes_dir, initial_scene) = match &cli.scene_path {
+            Some(path) => {
+                let contents = match std::fs::read_to_string(path) {
+                    Ok(contents) => contents,
+                    Err(err) => {
+                        eprintln!("Failed to read scene '{}': {err}", path.display());
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "scene.yaml".to_string());
+                let scenes_dir = path
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .map(|parent| parent.to_path_buf())
+                    .unwrap_or_else(|| PathBuf::from("."));
+                (
+                    scenes_dir,
+                    Some(rustrace::web::InitialScene { contents, name }),
+                )
+            }
+            None => (PathBuf::from("scenes"), None),
         };
-        return match rustrace::web::serve("127.0.0.1", cli.port, initial_scene) {
+        return match rustrace::web::serve("127.0.0.1", cli.port, scenes_dir, initial_scene) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("Web server failed: {err}");
