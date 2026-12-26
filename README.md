@@ -1,8 +1,7 @@
 # rustrace
 
-A small, incremental ray tracer written in Rust for learning how ray tracing
-works. It starts with the bare minimum: load a scene from YAML, shoot one
-primary ray per pixel, and write a PPM image.
+A small, incremental ray tracer written in Rust for learning how ray tracing works.
+It starts with the bare minimum: load a scene from YAML, shoot one primary ray per pixel, and write a PPM image.
 
 
 ## Run
@@ -11,11 +10,9 @@ primary ray per pixel, and write a PPM image.
 cargo run -- scenes/simple.yaml output.ppm
 ```
 
-Then open `output.ppm` in an image viewer (or convert it, e.g.
-`convert output.ppm output.png`).
+Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.ppm output.png`).
 
-Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a
-single thread.
+Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
 
 ## Scene format
 
