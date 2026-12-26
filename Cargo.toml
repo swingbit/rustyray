@@ -6,6 +6,8 @@ description = "A small, incremental ray tracer for learning how ray tracing work
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+png = "0.17"
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
+tiny_http = "0.12"

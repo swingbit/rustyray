@@ -1,6 +1,8 @@
 //! Command-line entry point for `rustrace`.
 //!
-//! Usage: `rustrace [OPTIONS] <scene.yaml> [output.ppm]`
+//! Usage:
+//! - `rustrace [OPTIONS] <scene.yaml> [output.ppm]`
+//! - `rustrace --serve [--port PORT] [scene.yaml]`
 
 mod cli;
 
@@ -13,9 +15,34 @@ use rustrace::render::render;
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
-    let options = cli.options();
 
-    let scene = match load_scene(&cli.scene_path) {
+    if cli.serve {
+        let initial_scene = match &cli.scene_path {
+            Some(path) => match std::fs::read_to_string(path) {
+                Ok(contents) => Some(contents),
+                Err(err) => {
+                    eprintln!("Failed to read scene '{}': {err}", path.display());
+                    return ExitCode::FAILURE;
+                }
+            },
+            None => None,
+        };
+        return match rustrace::web::serve("127.0.0.1", cli.port, initial_scene) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("Web server failed: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    let options = cli.options();
+    let scene_path = cli
+        .scene_path
+        .as_ref()
+        .expect("clap requires a scene file unless --serve is used");
+
+    let scene = match load_scene(scene_path) {
         Ok(scene) => scene,
         Err(err) => {
             eprintln!("Failed to load scene: {err}");

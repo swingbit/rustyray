@@ -1,0 +1,267 @@
+"use strict";
+
+const FEATURES = [
+  { key: "diffuse", level: 1 },
+  { key: "shadows", level: 2 },
+  { key: "soft_shadows", level: 3 },
+  { key: "reflections", level: 4 },
+  { key: "refraction", level: 5 },
+  { key: "gamma", level: 6 },
+  { key: "anti_aliasing", level: 7 },
+];
+
+const editor = document.getElementById("scene-editor");
+const qualitySelect = document.getElementById("quality");
+const aaSamplesInput = document.getElementById("aa-samples");
+const renderButton = document.getElementById("render");
+const resetButton = document.getElementById("reset-scene");
+const statusEl = document.getElementById("status");
+const previewCanvas = document.getElementById("preview");
+const placeholder = document.getElementById("placeholder");
+const downloadLink = document.getElementById("download");
+
+const checkboxes = Object.fromEntries(
+  FEATURES.map((feature) => [
+    feature.key,
+    document.getElementById(`feature-${feature.key.replace(/_/g, "-")}`),
+  ]),
+);
+
+let currentObjectUrl = null;
+let rendering = false;
+
+function setStatus(message, kind = "") {
+  statusEl.textContent = message;
+  statusEl.className = kind ? `status ${kind}` : "status";
+}
+
+function setBusy(busy) {
+  rendering = busy;
+  renderButton.disabled = busy;
+  renderButton.textContent = busy ? "Rendering…" : "Render";
+}
+
+function applyQuality(level) {
+  for (const feature of FEATURES) {
+    checkboxes[feature.key].checked = level >= feature.level;
+  }
+  if (checkboxes.anti_aliasing.checked && Number(aaSamplesInput.value) < 2) {
+    aaSamplesInput.value = "2";
+  }
+  qualitySelect.value = String(level);
+}
+
+function syncQualityPreset() {
+  for (let level = FEATURES.length; level >= 0; level -= 1) {
+    const matches = FEATURES.every(
+      (feature) => checkboxes[feature.key].checked === (level >= feature.level),
+    );
+    if (matches) {
+      qualitySelect.value = String(level);
+      return;
+    }
+  }
+  qualitySelect.value = "custom";
+}
+
+function syncAntiAliasingFromSamples() {
+  const samples = Math.max(1, Math.floor(Number(aaSamplesInput.value) || 1));
+  aaSamplesInput.value = String(samples);
+  checkboxes.anti_aliasing.checked = samples > 1;
+}
+
+function collectOptions() {
+  const features = {};
+  for (const feature of FEATURES) {
+    features[feature.key] = checkboxes[feature.key].checked;
+  }
+  return {
+    aa_samples: Number(aaSamplesInput.value),
+    features,
+  };
+}
+
+let renderGeneration = 0;
+
+async function renderScene() {
+  if (rendering) return;
+  const generation = ++renderGeneration;
+  setBusy(true);
+  setStatus("Rendering… 0%");
+
+  const startedAt = performance.now();
+  try {
+    const response = await fetch("/api/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scene: editor.value, options: collectOptions() }),
+    });
+    if (!response.ok) {
+      const message = (await response.text()).trim();
+      throw new Error(message || `Render failed (HTTP ${response.status})`);
+    }
+    if (!response.body) {
+      throw new Error("Streaming responses are not supported by this browser");
+    }
+
+    const width = Number(response.headers.get("X-Image-Width"));
+    const height = Number(response.headers.get("X-Image-Height"));
+    if (!width || !height) {
+      throw new Error("Server did not report the image size");
+    }
+
+    previewCanvas.width = width;
+    previewCanvas.height = height;
+    const context = previewCanvas.getContext("2d");
+    const imageData = context.createImageData(width, height);
+    previewCanvas.hidden = false;
+    placeholder.hidden = true;
+    downloadLink.classList.add("disabled");
+    downloadLink.removeAttribute("href");
+    downloadLink.setAttribute("aria-disabled", "true");
+
+    const total = width * height;
+    let received = 0;
+    let lastPercent = -1;
+    let pending = new Uint8Array(0);
+    let drawScheduled = false;
+    let finished = false;
+
+    const draw = () => {
+      drawScheduled = false;
+      if (finished || generation !== renderGeneration) return;
+      context.putImageData(imageData, 0, 0);
+      const percent = Math.floor((received / total) * 100);
+      if (percent !== lastPercent) {
+        lastPercent = percent;
+        setStatus(`Rendering… ${percent}%`);
+      }
+    };
+
+    const scheduleDraw = () => {
+      if (finished || drawScheduled) return;
+      drawScheduled = true;
+      requestAnimationFrame(draw);
+    };
+
+    const reader = response.body.getReader();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (generation !== renderGeneration) {
+        await reader.cancel();
+        return;
+      }
+
+      const merged = new Uint8Array(pending.length + value.length);
+      merged.set(pending);
+      merged.set(value, pending.length);
+      pending = merged;
+
+      let offset = 0;
+      while (pending.length - offset >= 4) {
+        const view = new DataView(pending.buffer, pending.byteOffset + offset, 4);
+        const count = view.getUint32(0, true);
+        const frameSize = 4 + count * 7;
+        if (pending.length - offset < frameSize) break;
+
+        let cursor = offset + 4;
+        for (let i = 0; i < count; i += 1) {
+          const index =
+            (pending[cursor] |
+              (pending[cursor + 1] << 8) |
+              (pending[cursor + 2] << 16) |
+              (pending[cursor + 3] << 24)) >>> 0;
+          const target = index * 4;
+          imageData.data[target] = pending[cursor + 4];
+          imageData.data[target + 1] = pending[cursor + 5];
+          imageData.data[target + 2] = pending[cursor + 6];
+          imageData.data[target + 3] = 255;
+          cursor += 7;
+        }
+        received += count;
+        offset += frameSize;
+      }
+
+      if (offset > 0) {
+        pending = pending.slice(offset);
+        scheduleDraw();
+      }
+    }
+
+    if (generation !== renderGeneration) return;
+    finished = true;
+    context.putImageData(imageData, 0, 0);
+    const elapsed = performance.now() - startedAt;
+    setStatus(`Rendered ${width}×${height} in ${elapsed.toFixed(0)} ms`, "success");
+
+    previewCanvas.toBlob((blob) => {
+      if (!blob || generation !== renderGeneration) return;
+      const url = URL.createObjectURL(blob);
+      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl = url;
+      downloadLink.href = url;
+      downloadLink.classList.remove("disabled");
+      downloadLink.setAttribute("aria-disabled", "false");
+    }, "image/png");
+  } catch (error) {
+    if (generation === renderGeneration) {
+      setStatus(error.message, "error");
+    }
+  } finally {
+    if (generation === renderGeneration) {
+      setBusy(false);
+    }
+  }
+}
+
+async function loadInitialScene() {
+  try {
+    const response = await fetch("/api/scene");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    editor.value = await response.text();
+  } catch (error) {
+    setStatus(`Could not load the initial scene: ${error.message}`, "error");
+  }
+}
+
+qualitySelect.addEventListener("change", () => {
+  if (qualitySelect.value === "custom") return;
+  applyQuality(Number(qualitySelect.value));
+});
+
+for (const feature of FEATURES) {
+  checkboxes[feature.key].addEventListener("change", () => {
+    if (feature.key === "anti_aliasing") {
+      if (checkboxes.anti_aliasing.checked) {
+        if (Number(aaSamplesInput.value) < 2) aaSamplesInput.value = "2";
+      } else {
+        aaSamplesInput.value = "1";
+      }
+    }
+    syncQualityPreset();
+  });
+}
+
+aaSamplesInput.addEventListener("change", () => {
+  syncAntiAliasingFromSamples();
+  syncQualityPreset();
+});
+
+renderButton.addEventListener("click", renderScene);
+resetButton.addEventListener("click", loadInitialScene);
+
+editor.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") {
+    event.preventDefault();
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    editor.setRangeText("  ", start, end, "end");
+  } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    renderScene();
+  }
+});
+
+applyQuality(7);
+loadInitialScene();

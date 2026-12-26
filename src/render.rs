@@ -19,18 +19,28 @@ const MAX_DEPTH: u32 = 5;
 ///
 /// Pixels are independent, so they are rendered in parallel with rayon.
 pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
+    render_with_progress(scene, options, |_, _| {})
+}
+
+/// Render the scene, calling `on_pixel` as each pixel is computed.
+///
+/// Pixels are processed in a deterministic shuffled order so that progress is
+/// spread across the image. The callback may be called concurrently from
+/// multiple threads.
+pub fn render_with_progress<F>(scene: &Scene, options: &RenderOptions, on_pixel: F) -> Image
+where
+    F: Fn(usize, [u8; 3]) + Sync,
+{
     let width = scene.image.width;
     let height = scene.image.height;
-    let mut image = Image::new(width, height);
     let camera = CameraBasis::new(&scene.camera, width, height);
     let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
     let gamma = options.has(Feature::Gamma);
 
-    image
-        .pixels
-        .par_iter_mut()
-        .enumerate()
-        .for_each(|(index, pixel)| {
+    let order = shuffled_indices((width as usize) * (height as usize));
+    let rendered: Vec<(usize, [u8; 3])> = order
+        .par_iter()
+        .map(|&index| {
             let x = (index % width as usize) as u32;
             let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
@@ -40,10 +50,28 @@ pub fn render(scene: &Scene, options: &RenderOptions) -> Image {
                 let ray = camera.ray_for_pixel(x, y, width, height);
                 trace(scene, &ray, options, &mut rng, MAX_DEPTH)
             };
-            *pixel = to_pixel(color, gamma);
-        });
+            let pixel = to_pixel(color, gamma);
+            on_pixel(index, pixel);
+            (index, pixel)
+        })
+        .collect();
 
+    let mut image = Image::new(width, height);
+    for (index, pixel) in rendered {
+        image.pixels[index] = pixel;
+    }
     image
+}
+
+/// A deterministic Fisher–Yates shuffle of `0..count`.
+fn shuffled_indices(count: usize) -> Vec<usize> {
+    let mut indices: Vec<usize> = (0..count).collect();
+    let mut rng = Rng::new(0x5EED_5EED_5EED_5EED);
+    for i in (1..count).rev() {
+        let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+        indices.swap(i, j);
+    }
+    indices
 }
 
 /// Average `options.aa_samples()` jittered samples over pixel `(x, y)`.
@@ -341,5 +369,37 @@ mod tests {
         let first = render(&scene, &options);
         let second = render(&scene, &options);
         assert_eq!(first.pixels, second.pixels);
+    }
+
+    #[test]
+    fn shuffled_indices_is_a_permutation() {
+        let order = shuffled_indices(100);
+        assert_eq!(order.len(), 100);
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, (0..100).collect::<Vec<_>>());
+        assert_ne!(order, (0..100).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn progress_callback_receives_every_pixel() {
+        let mut scene = test_scene(vec![], vec![]);
+        scene.image.width = 4;
+        scene.image.height = 3;
+        let options = RenderOptions::default();
+
+        let seen = std::sync::Mutex::new(Vec::new());
+        let image = render_with_progress(&scene, &options, |index, pixel| {
+            seen.lock().unwrap().push((index, pixel));
+        });
+
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.len(), 12);
+        let mut indices: Vec<usize> = seen.iter().map(|(index, _)| *index).collect();
+        indices.sort_unstable();
+        assert_eq!(indices, (0..12).collect::<Vec<_>>());
+        for (index, pixel) in seen {
+            assert_eq!(image.pixels[index], pixel);
+        }
     }
 }

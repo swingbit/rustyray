@@ -13,8 +13,9 @@
 //! - [`shading`]   — diffuse, specular, and shadow calculations.
 //! - [`options`]   — which rendering features to enable.
 //! - [`rng`]       — deterministic sampling.
-//! - [`image`]     — image buffer and PPM encoding.
+//! - [`image`]     — image buffer and PPM/PNG encoding.
 //! - [`render`]    — turns a scene into an image.
+//! - [`web`]       — local web interface for editing and rendering scenes.
 
 pub mod camera;
 pub mod color;
@@ -28,6 +29,7 @@ pub mod render;
 pub mod rng;
 pub mod scene;
 pub mod shading;
+pub mod web;
 
 #[cfg(test)]
 mod test_util;

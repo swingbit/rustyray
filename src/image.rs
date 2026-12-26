@@ -37,6 +37,20 @@ impl Image {
         }
         out
     }
+
+    /// Encode the image as a PNG.
+    pub fn to_png(&self) -> Result<Vec<u8>, png::EncodingError> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header()?;
+            let data: Vec<u8> = self.pixels.iter().flatten().copied().collect();
+            writer.write_image_data(&data)?;
+        }
+        Ok(out)
+    }
 }
 
 /// Encode a linear color as an 8-bit pixel, optionally applying sRGB gamma.
@@ -57,6 +71,20 @@ fn to_byte(channel: f64, gamma: bool) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn png_encoding_produces_a_valid_png() {
+        let mut image = Image::new(2, 1);
+        image.pixels[0] = [255, 0, 0];
+        image.pixels[1] = [0, 255, 0];
+
+        let png = image.to_png().expect("PNG encoding should succeed");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        let decoder = png::Decoder::new(std::io::Cursor::new(&png));
+        let reader = decoder.read_info().expect("PNG should decode");
+        assert_eq!((reader.info().width, reader.info().height), (2, 1));
+    }
 
     #[test]
     fn gamma_encodes_midtones_brighter() {

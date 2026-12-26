@@ -9,12 +9,21 @@ use rustrace::options::{Feature, RenderOptions};
 #[derive(Debug, Parser)]
 #[command(name = "rustrace", version)]
 pub struct Cli {
-    /// Scene file to render
-    pub scene_path: PathBuf,
+    /// Scene file to render (optional with --serve)
+    #[arg(required_unless_present = "serve")]
+    pub scene_path: Option<PathBuf>,
 
     /// Output PPM file
     #[arg(default_value = "output.ppm")]
     pub output_path: PathBuf,
+
+    /// Start the web interface instead of rendering to a file
+    #[arg(long)]
+    pub serve: bool,
+
+    /// Port for the web interface
+    #[arg(long, default_value_t = 8080)]
+    pub port: u16,
 
     /// Cumulative quality level (default: best)
     #[arg(short, long, value_name = "LEVEL")]
@@ -101,10 +110,26 @@ mod tests {
     #[test]
     fn defaults_to_best_quality() {
         let cli = parse(&["scene.yaml"]).unwrap();
-        assert_eq!(cli.scene_path, PathBuf::from("scene.yaml"));
+        assert_eq!(cli.scene_path, Some(PathBuf::from("scene.yaml")));
         assert_eq!(cli.output_path, PathBuf::from("output.ppm"));
         assert_eq!(cli.options(), RenderOptions::default());
         assert_eq!(cli.options().aa_samples(), DEFAULT_AA_SAMPLES);
+    }
+
+    #[test]
+    fn serve_does_not_require_a_scene_file() {
+        let cli = parse(&["--serve"]).unwrap();
+        assert!(cli.serve);
+        assert_eq!(cli.scene_path, None);
+        assert_eq!(cli.port, 8080);
+    }
+
+    #[test]
+    fn serve_accepts_a_scene_file_and_port() {
+        let cli = parse(&["--serve", "--port", "9000", "scene.yaml"]).unwrap();
+        assert!(cli.serve);
+        assert_eq!(cli.scene_path, Some(PathBuf::from("scene.yaml")));
+        assert_eq!(cli.port, 9000);
     }
 
     #[test]

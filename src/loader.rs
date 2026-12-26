@@ -13,6 +13,8 @@ pub enum SceneError {
     Io { path: PathBuf, source: std::io::Error },
     /// The file was read but is not valid scene YAML.
     Parse { path: PathBuf, source: serde_yaml_ng::Error },
+    /// Scene YAML supplied directly (for example by the web interface) is invalid.
+    ParseText { source: serde_yaml_ng::Error },
 }
 
 impl fmt::Display for SceneError {
@@ -24,6 +26,9 @@ impl fmt::Display for SceneError {
             SceneError::Parse { path, source } => {
                 write!(f, "could not parse scene file '{}': {source}", path.display())
             }
+            SceneError::ParseText { source } => {
+                write!(f, "could not parse scene: {source}")
+            }
         }
     }
 }
@@ -33,8 +38,15 @@ impl std::error::Error for SceneError {
         match self {
             SceneError::Io { source, .. } => Some(source),
             SceneError::Parse { source, .. } => Some(source),
+            SceneError::ParseText { source } => Some(source),
         }
     }
+}
+
+fn parse_scene_yaml(yaml: &str) -> Result<Scene, serde_yaml_ng::Error> {
+    let mut scene: Scene = serde_yaml_ng::from_str(yaml)?;
+    scene.linearize_colors();
+    Ok(scene)
 }
 
 /// Read and parse a scene from a YAML file.
@@ -46,13 +58,15 @@ pub fn load_scene(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
         source,
     })?;
 
-    let mut scene: Scene = serde_yaml_ng::from_str(&contents).map_err(|source| SceneError::Parse {
+    parse_scene_yaml(&contents).map_err(|source| SceneError::Parse {
         path: path.to_path_buf(),
         source,
-    })?;
-    scene.linearize_colors();
+    })
+}
 
-    Ok(scene)
+/// Parse a scene from YAML text.
+pub fn parse_scene(yaml: &str) -> Result<Scene, SceneError> {
+    parse_scene_yaml(yaml).map_err(|source| SceneError::ParseText { source })
 }
 
 #[cfg(test)]
@@ -68,6 +82,26 @@ mod tests {
         assert_eq!(scene.image.height, 600);
         assert_eq!(scene.objects.len(), 4);
         assert_eq!(scene.lights.len(), 1);
+    }
+
+    #[test]
+    fn parses_scene_from_yaml_text() {
+        let yaml = r#"
+camera:
+  position: [0.0, 0.0, 0.0]
+  look_at: [0.0, 0.0, -1.0]
+  up: [0.0, 1.0, 0.0]
+  fov_degrees: 60.0
+image:
+  width: 10
+  height: 10
+background: [0.1, 0.1, 0.15]
+objects: []
+lights: []
+"#;
+        let scene = parse_scene(yaml).expect("inline scene should parse");
+        assert_eq!(scene.image.width, 10);
+        assert!((scene.background[0] - srgb_to_linear(0.1)).abs() < 1e-9);
     }
 
     #[test]

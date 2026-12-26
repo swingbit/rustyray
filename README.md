@@ -14,6 +14,14 @@ Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.p
 
 Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
 
+## Web interface
+
+```sh
+cargo run --release -- --serve scenes/simple.yaml
+```
+
+Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, and a PNG download button. Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
+
 ## Scene format
 
 ```yaml
