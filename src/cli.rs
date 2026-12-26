@@ -64,6 +64,10 @@ pub struct Cli {
     /// Disable refraction
     #[arg(long)]
     pub no_refraction: bool,
+
+    /// Disable depth of field
+    #[arg(long)]
+    pub no_depth_of_field: bool,
 }
 
 impl Cli {
@@ -85,6 +89,7 @@ impl Cli {
             (self.no_reflection, Feature::Reflections),
             (self.no_gamma, Feature::Gamma),
             (self.no_refraction, Feature::Refraction),
+            (self.no_depth_of_field, Feature::DepthOfField),
         ];
         for (flag, feature) in disabled {
             if flag {
@@ -220,6 +225,13 @@ mod tests {
         let cli = parse(&["--no-refraction", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::Refraction));
         assert!(cli.options().has(Feature::Reflections));
+    }
+
+    #[test]
+    fn no_depth_of_field_flag_disables_depth_of_field() {
+        let cli = parse(&["--no-depth-of-field", "scene.yaml"]).unwrap();
+        assert!(!cli.options().has(Feature::DepthOfField));
+        assert!(cli.options().has(Feature::Refraction));
     }
 
     #[test]

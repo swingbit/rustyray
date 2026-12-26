@@ -32,6 +32,8 @@ camera:
   look_at: [0.0, 0.0, -1.0]
   up: [0.0, 1.0, 0.0]
   fov_degrees: 60.0
+  aperture: 0.0        # lens radius; 0 is a pinhole camera
+  focus_distance: 0.0  # 0 focuses on look_at
 
 image:
   width: 400
@@ -65,3 +67,7 @@ Each object has a `type` and a `material`. Supported shapes:
 - `cylinder`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`)
 - `cone`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`); the base is at `center - axis * height / 2` and the apex at `center + axis * height / 2`
 - `disk`: `center`, `normal`, `radius`
+
+## Depth of field
+
+Set `camera.aperture` to a positive lens radius to enable depth of field. `camera.focus_distance` is the distance from the camera to the focal plane; when omitted or `0`, the camera focuses on `look_at`. Depth of field uses at least 16 samples per pixel; the anti-aliasing sample count can raise this for even smoother blur. It can be toggled with the `Depth of field` render option or `--no-depth-of-field`.

@@ -402,6 +402,7 @@ struct FeatureFlags {
     refraction: Option<bool>,
     gamma: Option<bool>,
     anti_aliasing: Option<bool>,
+    depth_of_field: Option<bool>,
 }
 
 impl RequestOptions {
@@ -421,6 +422,7 @@ impl RequestOptions {
             (self.features.refraction, Feature::Refraction),
             (self.features.gamma, Feature::Gamma),
             (self.features.anti_aliasing, Feature::AntiAliasing),
+            (self.features.depth_of_field, Feature::DepthOfField),
         ];
         for (enabled, feature) in flags {
             if let Some(enabled) = enabled {
@@ -452,6 +454,14 @@ mod tests {
         assert!(!options.has(Feature::Shadows));
         assert!(options.has(Feature::Reflections));
         assert!(options.has(Feature::Diffuse));
+    }
+
+    #[test]
+    fn depth_of_field_feature_can_be_disabled() {
+        let body = r#"{ "scene": "", "options": { "features": { "depth_of_field": false } } }"#;
+        let request: RenderRequest = serde_yaml_ng::from_str(body).expect("JSON is valid YAML");
+        let options = request.options.into_render_options();
+        assert!(!options.has(Feature::DepthOfField));
     }
 
     #[test]

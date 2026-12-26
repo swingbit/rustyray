@@ -8,7 +8,7 @@ pub const DEFAULT_AA_SAMPLES: u32 = 4;
 /// A single rendering feature that can be toggled on or off.
 ///
 /// Variants are ordered by quality level: the level of a feature is its
-/// discriminant plus one, so `Diffuse` is level 1 and `AntiAliasing` is level 7.
+/// discriminant plus one, so `Diffuse` is level 1 and `DepthOfField` is level 8.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
@@ -19,11 +19,12 @@ pub enum Feature {
     Refraction,
     Gamma,
     AntiAliasing,
+    DepthOfField,
 }
 
 impl Feature {
     /// Every feature, in quality-level order.
-    pub const ALL: [Feature; 7] = [
+    pub const ALL: [Feature; 8] = [
         Feature::Diffuse,
         Feature::Shadows,
         Feature::SoftShadows,
@@ -31,6 +32,7 @@ impl Feature {
         Feature::Refraction,
         Feature::Gamma,
         Feature::AntiAliasing,
+        Feature::DepthOfField,
     ];
 
     /// The quality level at which this feature is enabled.
@@ -48,6 +50,7 @@ impl Feature {
             Feature::Refraction => "refraction",
             Feature::Gamma => "gamma",
             Feature::AntiAliasing => "anti_aliasing",
+            Feature::DepthOfField => "depth_of_field",
         }
     }
 }

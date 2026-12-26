@@ -8,6 +8,7 @@ const FEATURES = [
   "refraction",
   "gamma",
   "anti_aliasing",
+  "depth_of_field",
 ];
 
 const editor = document.getElementById("scene-editor");

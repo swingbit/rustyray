@@ -53,6 +53,12 @@ pub struct Camera {
     pub up: [f64; 3],
     #[serde(default = "default_fov")]
     pub fov_degrees: f64,
+    /// Lens radius; `0.0` is a pinhole camera (no depth of field).
+    #[serde(default)]
+    pub aperture: f64,
+    /// Distance from the camera to the focal plane; `0.0` focuses on `look_at`.
+    #[serde(default)]
+    pub focus_distance: f64,
 }
 
 fn default_up() -> [f64; 3] {

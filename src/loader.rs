@@ -91,6 +91,8 @@ mod tests {
         assert_eq!(scene.image.height, 600);
         assert_eq!(scene.objects.len(), 8);
         assert_eq!(scene.lights.len(), 3);
+        assert_eq!(scene.camera.aperture, 0.1);
+        assert_eq!(scene.camera.focus_distance, 6.2);
     }
 
     #[test]
@@ -111,6 +113,27 @@ lights: []
         let scene = parse_scene(yaml).expect("inline scene should parse");
         assert_eq!(scene.image.width, 10);
         assert!((scene.background[0] - srgb_to_linear(0.1)).abs() < 1e-9);
+        assert_eq!(scene.camera.aperture, 0.0);
+        assert_eq!(scene.camera.focus_distance, 0.0);
+    }
+
+    #[test]
+    fn parses_camera_depth_of_field_settings() {
+        let yaml = r#"
+camera:
+  position: [0.0, 0.0, 0.0]
+  look_at: [0.0, 0.0, -1.0]
+  aperture: 0.2
+  focus_distance: 3.0
+image:
+  width: 10
+  height: 10
+objects: []
+lights: []
+"#;
+        let scene = parse_scene(yaml).expect("scene with depth of field should parse");
+        assert_eq!(scene.camera.aperture, 0.2);
+        assert_eq!(scene.camera.focus_distance, 3.0);
     }
 
     #[test]

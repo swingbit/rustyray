@@ -15,6 +15,9 @@ use crate::shading::shade;
 /// Maximum recursion depth for reflected rays.
 const MAX_DEPTH: u32 = 5;
 
+/// Minimum number of samples per pixel when depth of field is active.
+const DOF_SAMPLES: u32 = 16;
+
 /// Render the scene, supersampling each pixel when anti-aliasing is enabled.
 ///
 /// Pixels are independent, so they are rendered in parallel with rayon.
@@ -33,8 +36,10 @@ where
 {
     let width = scene.image.width;
     let height = scene.image.height;
-    let camera = CameraBasis::new(&scene.camera, width, height);
+    let camera = CameraBasis::new(&scene.camera, width, height)
+        .with_depth_of_field(options.has(Feature::DepthOfField));
     let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
+    let depth_of_field = camera.has_depth_of_field();
     let gamma = options.has(Feature::Gamma);
 
     let order = shuffled_indices((width as usize) * (height as usize));
@@ -44,10 +49,10 @@ where
             let x = (index % width as usize) as u32;
             let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
-            let color = if anti_aliasing {
+            let color = if anti_aliasing || depth_of_field {
                 sample_pixel(scene, &camera, options, &mut rng, x, y, width, height)
             } else {
-                let ray = camera.ray_for_pixel(x, y, width, height);
+                let ray = camera.ray_for_pixel(x, y, width, height, &mut rng);
                 trace(scene, &ray, options, &mut rng, MAX_DEPTH)
             };
             let pixel = to_pixel(color, gamma);
@@ -74,10 +79,11 @@ fn shuffled_indices(count: usize) -> Vec<usize> {
     indices
 }
 
-/// Average `options.aa_samples()` jittered samples over pixel `(x, y)`.
+/// Average jittered samples over pixel `(x, y)`.
 ///
 /// Samples are stratified on a `ceil(sqrt(samples))` grid, one random point
-/// per stratum, and averaged in linear space.
+/// per stratum, and averaged in linear space. Depth of field uses at least
+/// [`DOF_SAMPLES`] samples so out-of-focus areas are smooth.
 fn sample_pixel(
     scene: &Scene,
     camera: &CameraBasis,
@@ -88,16 +94,29 @@ fn sample_pixel(
     width: u32,
     height: u32,
 ) -> Color {
-    let samples = options.aa_samples();
+    let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
+    let samples = if camera.has_depth_of_field() {
+        options.aa_samples().max(DOF_SAMPLES)
+    } else {
+        options.aa_samples()
+    };
     let grid = (samples as f64).sqrt().ceil() as u32;
     let mut sum = [0.0; 3];
 
     for i in 0..samples {
         let sx = i % grid;
         let sy = i / grid;
-        let jx = (sx as f64 + rng.next_f64()) / grid as f64;
-        let jy = (sy as f64 + rng.next_f64()) / grid as f64;
-        let ray = camera.ray_for_sample(x, y, width, height, jx, jy);
+        let (jx, jy) = if anti_aliasing {
+            (
+                (sx as f64 + rng.next_f64()) / grid as f64,
+                (sy as f64 + rng.next_f64()) / grid as f64,
+            )
+        } else {
+            (0.5, 0.5)
+        };
+        let lx = (sx as f64 + rng.next_f64()) / grid as f64;
+        let ly = (sy as f64 + rng.next_f64()) / grid as f64;
+        let ray = camera.ray_for_sample(x, y, width, height, (jx, jy), (lx, ly));
         let color = trace(scene, &ray, options, rng, MAX_DEPTH);
         sum[0] += color[0];
         sum[1] += color[1];
@@ -369,6 +388,44 @@ mod tests {
         let first = render(&scene, &options);
         let second = render(&scene, &options);
         assert_eq!(first.pixels, second.pixels);
+    }
+
+    #[test]
+    fn depth_of_field_rendering_is_deterministic() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glossy([1.0, 0.0, 0.0], 10.0),
+        });
+        let mut scene = test_scene(vec![sphere], vec![]);
+        scene.camera.aperture = 0.2;
+        scene.camera.focus_distance = 3.0;
+        let options = RenderOptions::default();
+
+        let first = render(&scene, &options);
+        let second = render(&scene, &options);
+        assert_eq!(first.pixels, second.pixels);
+    }
+
+    #[test]
+    fn depth_of_field_feature_can_be_disabled() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::glossy([1.0, 0.0, 0.0], 10.0),
+        });
+        let mut scene = test_scene(vec![sphere], vec![]);
+        scene.camera.aperture = 0.2;
+        scene.camera.focus_distance = 3.0;
+
+        let mut pinhole_scene = scene.clone();
+        pinhole_scene.camera.aperture = 0.0;
+        let pinhole = render(&pinhole_scene, &RenderOptions::default());
+
+        let mut options = RenderOptions::default();
+        options.disable(Feature::DepthOfField);
+        let disabled = render(&scene, &options);
+        assert_eq!(pinhole.pixels, disabled.pixels);
     }
 
     #[test]

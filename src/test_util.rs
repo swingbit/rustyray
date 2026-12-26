@@ -9,6 +9,8 @@ pub fn test_scene(objects: Vec<Object>, lights: Vec<Light>) -> Scene {
             look_at: [0.0, 0.0, -1.0],
             up: [0.0, 1.0, 0.0],
             fov_degrees: 60.0,
+            aperture: 0.0,
+            focus_distance: 0.0,
         },
         image: ImageSettings {
             width: 1,

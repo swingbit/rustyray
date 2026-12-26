@@ -3,6 +3,8 @@ camera:
   look_at: [0.0, -0.1, -1.0]
   up: [0.0, 1.0, 0.0]
   fov_degrees: 55.0
+  aperture: 0.1
+  focus_distance: 6.2
 
 image:
   width: 800
