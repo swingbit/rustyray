@@ -1,10 +1,22 @@
 # rustyray
 
-A small, incremental ray tracer written in Rust for learning how ray tracing works.
-It starts with the bare minimum: load a scene from YAML, shoot one primary ray per pixel, and write a PPM image.
+<p align="center">
+  <img src="rustyray.png" alt="rustyray render" width="800">
+</p>
 
+A small ray tracer written in Rust. It renders 3D scenes described in YAML to PPM images, either from the command line or through a local web interface with a live preview.
 
-## Run
+## Features
+
+- **Shapes**: spheres, planes, axis-aligned boxes, cylinders, cones, and disks.
+- **Materials**: diffuse shading, specular highlights, mirror-like reflections, and transparent surfaces with refraction, Fresnel reflection, and total internal reflection.
+- **Lighting**: colored point lights and spherical area lights that cast soft shadows.
+- **Camera**: configurable position, look-at target, field of view, and depth of field.
+- **Image quality**: stratified anti-aliasing, gamma-correct sRGB output, and a cumulative quality level for quick previews.
+- **Performance**: pixels are rendered in parallel with rayon, and rendering is deterministic.
+- **Web interface**: edit scenes in YAML, adjust render options, watch pixels stream into the preview, and download the result as PNG.
+
+## Command line
 
 ```sh
 cargo run -- scenes/simple.yaml output.ppm
@@ -15,6 +27,27 @@ Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.p
 `scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features.
 
 Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
+
+### Render options
+
+By default every rendering feature is enabled. Use `-q`/`--quality` to select a cumulative quality level, or disable individual features with the `--no-*` flags.
+
+| Level | Features enabled |
+| --- | --- |
+| `0` | Flat object colors only |
+| `1` | Diffuse shading |
+| `2` | + Shadows |
+| `3` | + Soft shadows |
+| `4` | + Reflections |
+| `5` | + Refraction |
+| `6` | + Gamma correction |
+| `7` | + Anti-aliasing |
+| `8` | + Depth of field (default) |
+
+Additional flags:
+
+- `--aa-samples N` — anti-aliasing samples per pixel (default `4`; `1` disables anti-aliasing)
+- `--no-diffuse`, `--no-shadow`, `--no-soft-shadow`, `--no-reflection`, `--no-refraction`, `--no-gamma`, `--no-anti-aliasing`, `--no-depth-of-field` — disable individual features, overriding the quality level
 
 ## Web interface
 
@@ -54,8 +87,7 @@ lights:
     intensity: 1.0
 ```
 
-Colors in the scene file are interpreted as sRGB and converted to linear before rendering.
-The output image is sRGB-encoded. A color may be given as an sRGB triple or as a name such as `"red"`, `"gray"`, `"white"`, `"orange"`, etc.
+Colors in the scene file are interpreted as sRGB and converted to linear before rendering. The output image is sRGB-encoded. A color may be given as an sRGB triple or as a name such as `"red"`, `"gray"`, `"white"`, `"orange"`, etc.
 
 ## Shapes
 
@@ -67,6 +99,21 @@ Each object has a `type` and a `material`. Supported shapes:
 - `cylinder`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`)
 - `cone`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`); the base is at `center - axis * height / 2` and the apex at `center + axis * height / 2`
 - `disk`: `center`, `normal`, `radius`
+
+## Materials
+
+A material controls how a surface responds to light. All fields are optional:
+
+- `color` — base albedo (default white)
+- `specular` — specular highlight color (default black, i.e. no highlight)
+- `shininess` — specular exponent (default `1.0`)
+- `reflectivity` — fraction of light reflected, `0.0`–`1.0` (default `0.0`)
+- `transparency` — fraction of light transmitted, `0.0`–`1.0` (default `0.0`)
+- `refractive_index` — index of refraction, e.g. `1.5` for glass or `1.33` for water (default `1.0`)
+
+## Lights
+
+Each light has a `position`, optional `color` (default white), optional `intensity` (default `1.0`), and optional `radius` (default `0.0`). A radius of `0.0` is a point light with hard shadows; a positive radius makes it a spherical area light that produces soft shadows.
 
 ## Depth of field
 

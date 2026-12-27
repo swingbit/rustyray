@@ -1,4 +1,5 @@
 /target
 *.png
+!rustyray.png
 *.ppm
 *.pov
