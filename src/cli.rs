@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use clap::Parser;
-use rustrace::options::{Feature, RenderOptions};
+use rustyray::options::{Feature, RenderOptions};
 
 /// A small ray tracer.
 #[derive(Debug, Parser)]
-#[command(name = "rustrace", version)]
+#[command(name = "rustyray", version)]
 pub struct Cli {
     /// Scene file to render (optional with --serve)
     #[arg(required_unless_present = "serve")]
@@ -106,10 +106,10 @@ impl Cli {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustrace::options::DEFAULT_AA_SAMPLES;
+    use rustyray::options::DEFAULT_AA_SAMPLES;
 
     fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
-        Cli::try_parse_from(std::iter::once("rustrace").chain(args.iter().copied()))
+        Cli::try_parse_from(std::iter::once("rustyray").chain(args.iter().copied()))
     }
 
     #[test]

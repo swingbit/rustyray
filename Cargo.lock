@@ -318,7 +318,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustrace"
+name = "rustyray"
 version = "0.1.0"
 dependencies = [
  "clap",

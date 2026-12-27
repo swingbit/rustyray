@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn saves_and_loads_scene_files() {
-        let dir = std::env::temp_dir().join(format!("rustrace-web-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rustyray-web-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
 
         save_scene_file(&dir, "new.yaml", "camera: {}\n").unwrap();
@@ -566,7 +566,7 @@ mod tests {
 
     #[test]
     fn lists_only_yaml_scene_files() {
-        let dir = std::env::temp_dir().join(format!("rustrace-web-list-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rustyray-web-list-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("b.yaml"), "b").unwrap();

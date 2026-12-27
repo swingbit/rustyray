@@ -1,4 +1,4 @@
-# rustrace
+# rustyray
 
 A small, incremental ray tracer written in Rust for learning how ray tracing works.
 It starts with the bare minimum: load a scene from YAML, shoot one primary ray per pixel, and write a PPM image.

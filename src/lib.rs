@@ -1,4 +1,4 @@
-//! `rustrace` — a small, incremental ray tracer.
+//! `rustyray` — a small, incremental ray tracer.
 //!
 //! The crate is split into focused modules so each concept can be learned and
 //! extended on its own:

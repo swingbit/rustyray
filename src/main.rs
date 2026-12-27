@@ -1,8 +1,8 @@
-//! Command-line entry point for `rustrace`.
+//! Command-line entry point for `rustyray`.
 //!
 //! Usage:
-//! - `rustrace [OPTIONS] <scene.yaml> [output.ppm]`
-//! - `rustrace --serve [--port PORT] [scene.yaml]`
+//! - `rustyray [OPTIONS] <scene.yaml> [output.ppm]`
+//! - `rustyray --serve [--port PORT] [scene.yaml]`
 
 mod cli;
 
@@ -11,8 +11,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::Parser;
-use rustrace::loader::load_scene;
-use rustrace::render::render;
+use rustyray::loader::load_scene;
+use rustyray::render::render;
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
@@ -38,12 +38,12 @@ fn main() -> ExitCode {
                     .unwrap_or_else(|| PathBuf::from("."));
                 (
                     scenes_dir,
-                    Some(rustrace::web::InitialScene { contents, name }),
+                    Some(rustyray::web::InitialScene { contents, name }),
                 )
             }
             None => (PathBuf::from("scenes"), None),
         };
-        return match rustrace::web::serve("127.0.0.1", cli.port, scenes_dir, initial_scene) {
+        return match rustyray::web::serve("127.0.0.1", cli.port, scenes_dir, initial_scene) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("Web server failed: {err}");
