@@ -92,7 +92,7 @@ objects:
 
   # Reflective cyan disk as a backdrop.
   - type: disk
-    center: [0.0, 0.8, -5.5]
+    center: [0.3, 0.8, -5.5]
     normal: [0.0, 0.0, 1.0]
     radius: 1.8
     material:

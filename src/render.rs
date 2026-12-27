@@ -1,5 +1,8 @@
 //! Turning a [`Scene`] into an image.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use rayon::prelude::*;
 
 use crate::camera::CameraBasis;
@@ -18,6 +21,29 @@ const MAX_DEPTH: u32 = 5;
 /// Minimum number of samples per pixel when depth of field is active.
 const DOF_SAMPLES: u32 = 16;
 
+/// A shared flag that can stop an in-progress render.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    /// Create a token that has not been cancelled.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Request that the render stop as soon as possible.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether cancellation has been requested.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
+}
+
 /// Render the scene, supersampling each pixel when anti-aliasing is enabled.
 ///
 /// Pixels are independent, so they are rendered in parallel with rayon.
@@ -34,6 +60,23 @@ pub fn render_with_progress<F>(scene: &Scene, options: &RenderOptions, on_pixel:
 where
     F: Fn(usize, [u8; 3]) + Sync,
 {
+    render_with_progress_cancellable(scene, options, &CancelToken::new(), on_pixel)
+}
+
+/// Render the scene, calling `on_pixel` as each pixel is computed, and stop
+/// early if `cancel` is triggered.
+///
+/// Pixels that were not rendered before cancellation keep their default black
+/// value in the returned image.
+pub fn render_with_progress_cancellable<F>(
+    scene: &Scene,
+    options: &RenderOptions,
+    cancel: &CancelToken,
+    on_pixel: F,
+) -> Image
+where
+    F: Fn(usize, [u8; 3]) + Sync,
+{
     let width = scene.image.width;
     let height = scene.image.height;
     let camera = CameraBasis::new(&scene.camera, width, height)
@@ -45,7 +88,10 @@ where
     let order = shuffled_indices((width as usize) * (height as usize));
     let rendered: Vec<(usize, [u8; 3])> = order
         .par_iter()
-        .map(|&index| {
+        .filter_map(|&index| {
+            if cancel.is_cancelled() {
+                return None;
+            }
             let x = (index % width as usize) as u32;
             let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
@@ -57,7 +103,7 @@ where
             };
             let pixel = to_pixel(color, gamma);
             on_pixel(index, pixel);
-            (index, pixel)
+            Some((index, pixel))
         })
         .collect();
 
@@ -481,5 +527,50 @@ mod tests {
         let image = render(&scene, &options);
         assert!(image.pixels.contains(&[255, 0, 0]));
         assert!(image.pixels.contains(&[0, 0, 255]));
+    }
+
+    #[test]
+    fn cancel_token_is_shared_between_clones() {
+        let token = CancelToken::new();
+        let clone = token.clone();
+        assert!(!token.is_cancelled());
+        clone.cancel();
+        assert!(token.is_cancelled());
+    }
+
+    #[test]
+    fn cancelled_render_skips_all_pixels() {
+        let mut scene = test_scene(vec![], vec![]);
+        scene.image.width = 10;
+        scene.image.height = 10;
+        let options = RenderOptions::default();
+        let cancel = CancelToken::new();
+        cancel.cancel();
+
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        let image = render_with_progress_cancellable(&scene, &options, &cancel, |_, _| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+
+        assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert_eq!(image.pixels.len(), 100);
+        assert!(image.pixels.iter().all(|&pixel| pixel == [0, 0, 0]));
+    }
+
+    #[test]
+    fn uncancelled_render_renders_every_pixel() {
+        let mut scene = test_scene(vec![], vec![]);
+        scene.image.width = 4;
+        scene.image.height = 3;
+        let options = RenderOptions::default();
+        let cancel = CancelToken::new();
+
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        let image = render_with_progress_cancellable(&scene, &options, &cancel, |_, _| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+
+        assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), 12);
+        assert_eq!(image.pixels.len(), 12);
     }
 }

@@ -55,7 +55,7 @@ Additional flags:
 cargo run --release -- --serve scenes/simple.yaml
 ```
 
-Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
+Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, a Stop button to cancel an in-progress render, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
 
 ## Scene format
 

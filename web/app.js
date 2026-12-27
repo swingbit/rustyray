@@ -14,6 +14,7 @@ const FEATURES = [
 const editor = document.getElementById("scene-editor");
 const aaSamplesInput = document.getElementById("aa-samples");
 const renderButton = document.getElementById("render");
+const stopButton = document.getElementById("stop");
 const sceneSelect = document.getElementById("scene-select");
 const loadButton = document.getElementById("load-scene");
 const saveButton = document.getElementById("save-scene");
@@ -33,6 +34,8 @@ const checkboxes = Object.fromEntries(
 let currentObjectUrl = null;
 let currentFileName = "scene.yaml";
 let rendering = false;
+let currentAbortController = null;
+let currentRenderId = null;
 
 function setStatus(message, kind = "") {
   statusEl.textContent = message;
@@ -44,6 +47,7 @@ function setBusy(busy) {
   rendering = busy;
   renderButton.disabled = busy;
   renderButton.textContent = busy ? "Rendering…" : "Render";
+  stopButton.disabled = !busy;
 }
 
 function syncAntiAliasingFromSamples() {
@@ -68,6 +72,9 @@ let renderGeneration = 0;
 async function renderScene() {
   if (rendering) return;
   const generation = ++renderGeneration;
+  const controller = new AbortController();
+  currentAbortController = controller;
+  currentRenderId = null;
   setBusy(true);
   setStatus("Rendering… 0%");
 
@@ -77,6 +84,7 @@ async function renderScene() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ scene: editor.value, options: collectOptions() }),
+      signal: controller.signal,
     });
     if (!response.ok) {
       const message = (await response.text()).trim();
@@ -85,6 +93,8 @@ async function renderScene() {
     if (!response.body) {
       throw new Error("Streaming responses are not supported by this browser");
     }
+
+    currentRenderId = response.headers.get("X-Render-Id");
 
     const width = Number(response.headers.get("X-Image-Width"));
     const height = Number(response.headers.get("X-Image-Height"));
@@ -188,13 +198,39 @@ async function renderScene() {
     }, "image/png");
   } catch (error) {
     if (generation === renderGeneration) {
-      setStatus(error.message, "error");
+      if (error.name === "AbortError") {
+        setStatus("Render stopped");
+      } else {
+        setStatus(error.message, "error");
+      }
     }
   } finally {
     if (generation === renderGeneration) {
+      currentAbortController = null;
+      currentRenderId = null;
       setBusy(false);
     }
   }
+}
+
+function stopRender() {
+  if (!rendering) return;
+  renderGeneration += 1;
+  const renderId = currentRenderId;
+  currentRenderId = null;
+  if (renderId) {
+    fetch("/api/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: renderId,
+    }).catch(() => {});
+  }
+  if (currentAbortController) {
+    currentAbortController.abort();
+    currentAbortController = null;
+  }
+  setBusy(false);
+  setStatus("Render stopped");
 }
 
 async function refreshSceneList(selectedName) {
@@ -291,6 +327,7 @@ aaSamplesInput.addEventListener("change", () => {
 });
 
 renderButton.addEventListener("click", renderScene);
+stopButton.addEventListener("click", stopRender);
 
 loadButton.addEventListener("click", () => {
   const name = sceneSelect.value;

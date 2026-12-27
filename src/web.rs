@@ -8,12 +8,14 @@
 //! - `GET /api/scenes/<name>` loads a scene file.
 //! - `POST /api/scenes/<name>` saves a scene file.
 //! - `POST /api/render` renders a scene and streams pixel updates.
+//! - `POST /api/cancel` cancels an in-progress render by its id.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use serde::Deserialize;
@@ -21,7 +23,7 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 use crate::loader::parse_scene;
 use crate::options::{Feature, RenderOptions};
-use crate::render::render_with_progress;
+use crate::render::{render_with_progress_cancellable, CancelToken};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const APP_JS: &str = include_str!("../web/app.js");
@@ -37,6 +39,36 @@ pub struct InitialScene {
     pub contents: String,
     /// Suggested file name when saving the scene.
     pub name: String,
+}
+
+/// Active renders that can be cancelled by id.
+#[derive(Default)]
+struct RenderRegistry {
+    next_id: u64,
+    active: HashMap<u64, CancelToken>,
+}
+
+impl RenderRegistry {
+    fn register(&mut self, token: CancelToken) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.active.insert(id, token);
+        id
+    }
+
+    fn cancel(&mut self, id: u64) -> bool {
+        match self.active.get(&id) {
+            Some(token) => {
+                token.cancel();
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn remove(&mut self, id: u64) {
+        self.active.remove(&id);
+    }
 }
 
 /// Start the web interface and serve requests until the process is stopped.
@@ -55,6 +87,7 @@ pub fn serve(
     let initial_scene = Arc::new(initial.contents);
     let initial_name = Arc::new(initial.name);
     let scenes_dir = Arc::new(scenes_dir);
+    let renders = Arc::new(Mutex::new(RenderRegistry::default()));
 
     println!("Web interface available at http://{address}");
     println!("Scenes directory: {}", scenes_dir.display());
@@ -63,12 +96,14 @@ pub fn serve(
         let initial_scene = Arc::clone(&initial_scene);
         let initial_name = Arc::clone(&initial_name);
         let scenes_dir = Arc::clone(&scenes_dir);
+        let renders = Arc::clone(&renders);
         thread::spawn(move || {
             handle_request(
                 request,
                 initial_scene.as_str(),
                 initial_name.as_str(),
                 scenes_dir.as_path(),
+                &renders,
             )
         });
     }
@@ -76,7 +111,13 @@ pub fn serve(
     Ok(())
 }
 
-fn handle_request(request: Request, initial_scene: &str, initial_name: &str, scenes_dir: &Path) {
+fn handle_request(
+    request: Request,
+    initial_scene: &str,
+    initial_name: &str,
+    scenes_dir: &Path,
+    renders: &Arc<Mutex<RenderRegistry>>,
+) {
     let method = request.method().clone();
     let path = request.url().split('?').next().unwrap_or("/").to_string();
 
@@ -119,7 +160,8 @@ fn handle_request(request: Request, initial_scene: &str, initial_name: &str, sce
             let names = list_scenes(scenes_dir);
             respond_text(request, 200, "text/plain; charset=utf-8", &names.join("\n"));
         }
-        (Method::Post, "/api/render") => handle_render(request),
+        (Method::Post, "/api/render") => handle_render(request, renders),
+        (Method::Post, "/api/cancel") => handle_cancel(request, renders),
         _ => respond_text(request, 404, "text/plain; charset=utf-8", "not found"),
     }
 }
@@ -243,7 +285,7 @@ fn percent_decode(input: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn handle_render(mut request: Request) {
+fn handle_render(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
     let mut body = String::new();
     if let Err(err) = request.as_reader().read_to_string(&mut body) {
         respond_text(
@@ -281,10 +323,25 @@ fn handle_render(mut request: Request) {
     let height = scene.image.height;
 
     let (sender, receiver) = mpsc::channel();
+    let cancel = CancelToken::new();
+    let render_id = {
+        let mut registry = renders.lock().unwrap_or_else(|err| err.into_inner());
+        registry.register(cancel.clone())
+    };
+    let cancel_for_callback = cancel.clone();
+    let renders_for_thread = Arc::clone(renders);
     thread::spawn(move || {
-        render_with_progress(&scene, &options, |index, pixel| {
-            let _ = sender.send((index as u32, pixel));
+        render_with_progress_cancellable(&scene, &options, &cancel, |index, pixel| {
+            // If the client disconnects, the receiver is dropped and sending
+            // fails; stop the render instead of computing the whole image.
+            if sender.send((index as u32, pixel)).is_err() {
+                cancel_for_callback.cancel();
+            }
         });
+        let mut registry = renders_for_thread
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        registry.remove(render_id);
     });
 
     let response = Response::new(
@@ -293,6 +350,7 @@ fn handle_render(mut request: Request) {
             header("Content-Type", "application/octet-stream"),
             header("X-Image-Width", &width.to_string()),
             header("X-Image-Height", &height.to_string()),
+            header("X-Render-Id", &render_id.to_string()),
         ],
         PixelStream::new(receiver),
         None,
@@ -300,6 +358,42 @@ fn handle_render(mut request: Request) {
     );
 
     let _ = request.respond(response);
+}
+
+fn handle_cancel(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
+    let mut body = String::new();
+    if let Err(err) = request.as_reader().read_to_string(&mut body) {
+        respond_text(
+            request,
+            400,
+            "text/plain; charset=utf-8",
+            &format!("could not read request body: {err}"),
+        );
+        return;
+    }
+
+    let id: u64 = match body.trim().parse() {
+        Ok(id) => id,
+        Err(_) => {
+            respond_text(
+                request,
+                400,
+                "text/plain; charset=utf-8",
+                "invalid render id",
+            );
+            return;
+        }
+    };
+
+    let cancelled = {
+        let mut registry = renders.lock().unwrap_or_else(|err| err.into_inner());
+        registry.cancel(id)
+    };
+    if cancelled {
+        respond_text(request, 200, "text/plain; charset=utf-8", "cancelled");
+    } else {
+        respond_text(request, 404, "text/plain; charset=utf-8", "render not found");
+    }
 }
 
 /// Maximum number of pixels encoded into a single stream frame.
@@ -579,5 +673,26 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn render_registry_registers_and_cancels() {
+        let mut registry = RenderRegistry::default();
+        let token = CancelToken::new();
+        let id = registry.register(token.clone());
+        assert!(!token.is_cancelled());
+        assert!(registry.cancel(id));
+        assert!(token.is_cancelled());
+        assert!(!registry.cancel(id + 1));
+    }
+
+    #[test]
+    fn render_registry_removes_finished_renders() {
+        let mut registry = RenderRegistry::default();
+        let token = CancelToken::new();
+        let id = registry.register(token.clone());
+        registry.remove(id);
+        assert!(!registry.cancel(id));
+        assert!(!token.is_cancelled());
     }
 }
