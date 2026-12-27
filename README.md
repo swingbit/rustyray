@@ -9,7 +9,7 @@ A small ray tracer written in Rust. It renders 3D scenes described in YAML to PP
 ## Features
 
 - **Shapes**: spheres, planes, axis-aligned boxes, cylinders, cones, and disks.
-- **Materials**: diffuse shading, specular highlights, mirror-like reflections, and transparent surfaces with refraction, Fresnel reflection, and total internal reflection.
+- **Materials**: diffuse shading, specular highlights, mirror-like reflections, transparent surfaces with refraction, Fresnel reflection, and total internal reflection, plus procedural patterns such as checkers.
 - **Lighting**: colored point lights and spherical area lights that cast soft shadows.
 - **Camera**: configurable position, look-at target, field of view, and depth of field.
 - **Image quality**: stratified anti-aliasing, gamma-correct sRGB output, and a cumulative quality level for quick previews.
@@ -110,6 +110,26 @@ A material controls how a surface responds to light. All fields are optional:
 - `reflectivity` — fraction of light reflected, `0.0`–`1.0` (default `0.0`)
 - `transparency` — fraction of light transmitted, `0.0`–`1.0` (default `0.0`)
 - `refractive_index` — index of refraction, e.g. `1.5` for glass or `1.33` for water (default `1.0`)
+- `pattern` — optional procedural pattern that overrides `color` across the surface
+
+## Patterns
+
+A `pattern` varies the surface color using the hit point's UV coordinates. The supported pattern is `checker`:
+
+```yaml
+material:
+  pattern:
+    type: checker
+    color_a: white
+    color_b: black
+    scale: 1.0
+```
+
+- `color_a` — color of the first cell (default white)
+- `color_b` — color of the second cell (default black)
+- `scale` — size of one checker cell in UV units (default `1.0`)
+
+UV coordinates are in world units for most shapes: planes and disks use a tangent-plane projection, boxes use the two in-face coordinates, and spheres, cylinders, and cones use arc length around the surface. This keeps the checker size consistent across shapes. Pattern colors are interpreted as sRGB and converted to linear like other scene colors.
 
 ## Lights
 

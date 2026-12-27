@@ -24,7 +24,7 @@ pub fn shade(
 ) -> Color {
     // Fast path: no lighting and no shadows means the flat surface color.
     if !options.has(Feature::Diffuse) && !options.has(Feature::Shadows) {
-        return hit.material.albedo;
+        return hit.albedo();
     }
 
     if !options.has(Feature::Diffuse) {
@@ -32,7 +32,7 @@ pub fn shade(
     }
 
     let view = ray.direction * -1.0;
-    let mut color = color_scale(hit.material.albedo, AMBIENT);
+    let mut color = color_scale(hit.albedo(), AMBIENT);
 
     for light in &scene.lights {
         let to_light = light.position() - hit.point;
@@ -53,7 +53,7 @@ fn flat_shadowed_color(
     rng: &mut Rng,
 ) -> Color {
     if scene.lights.is_empty() {
-        return hit.material.albedo;
+        return hit.albedo();
     }
 
     let mut visible_sum = [0.0; 3];
@@ -78,7 +78,7 @@ fn flat_shadowed_color(
         AMBIENT + (1.0 - AMBIENT) * visibility[1],
         AMBIENT + (1.0 - AMBIENT) * visibility[2],
     ];
-    color_mul(hit.material.albedo, factor)
+    color_mul(hit.albedo(), factor)
 }
 
 /// Diffuse plus specular contribution of a single light.
@@ -95,7 +95,7 @@ fn light_contribution(
     }
 
     let diffuse = color_scale(
-        color_mul(color_mul(hit.material.albedo, light.color), visibility),
+        color_mul(color_mul(hit.albedo(), light.color), visibility),
         light.intensity * cos,
     );
 
@@ -173,8 +173,9 @@ fn shadow_transmittance(scene: &Scene, hit: &Hit, dir: Vec3, distance: f64) -> C
 
         // Attenuate once per object, when the ray enters it.
         if dir.dot(blocker.normal) < 0.0 {
+            let albedo = blocker.albedo();
             for c in 0..3 {
-                transmittance[c] *= transparency * blocker.material.albedo[c];
+                transmittance[c] *= transparency * albedo[c];
             }
         }
 
@@ -216,6 +217,8 @@ mod tests {
             point: Vec3::new(0.0, 0.0, -2.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             material: Material::matte([1.0, 0.0, 0.0]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -246,6 +249,8 @@ mod tests {
             point: Vec3::new(0.0, 0.0, -2.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             material: Material::matte([1.0, 0.0, 0.0]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -279,6 +284,8 @@ mod tests {
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -312,6 +319,8 @@ mod tests {
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -353,6 +362,8 @@ mod tests {
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
+            u: 0.0,
+            v: 0.0,
         };
         let mut rng = Rng::new(1);
         let color = shade(&scene, &shadowed, &ray, &options, &mut rng);
@@ -364,6 +375,8 @@ mod tests {
             point: Vec3::new(3.0, -1.0, -3.0),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
+            u: 0.0,
+            v: 0.0,
         };
         let color = shade(&scene, &lit, &ray, &options, &mut rng);
         assert!((color[0] - 0.5).abs() < 1e-9);
@@ -397,6 +410,8 @@ mod tests {
             point: Vec3::new(1.1, -1.0, 0.0),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([1.0, 1.0, 1.0]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -425,6 +440,8 @@ mod tests {
             point: Vec3::new(0.0, 0.0, -2.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             material: Material::glossy([0.0, 0.0, 0.0], 10.0),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
@@ -459,6 +476,8 @@ mod tests {
             point: Vec3::new(0.0, -1.0, -3.6),
             normal: Vec3::new(0.0, 1.0, 0.0),
             material: Material::matte([0.5, 0.5, 0.5]),
+            u: 0.0,
+            v: 0.0,
         };
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         (scene, hit, ray)

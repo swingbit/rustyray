@@ -13,12 +13,16 @@ image:
 background: [0.04, 0.05, 0.09]
 
 objects:
-  # Glossy, slightly reflective floor.
+  # Glossy, slightly reflective checkerboard floor.
   - type: plane
     point: [0.0, -1.0, 0.0]
     normal: [0.0, 1.0, 0.0]
     material:
-      color: [0.22, 0.24, 0.30]
+      pattern:
+        type: checker
+        color_a: [0.28, 0.30, 0.36]
+        color_b: [0.12, 0.13, 0.18]
+        scale: 1.0
       specular: [0.35, 0.35, 0.35]
       shininess: 60.0
       reflectivity: 0.25

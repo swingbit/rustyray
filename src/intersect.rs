@@ -1,5 +1,6 @@
 //! Ray–object intersection and closest-hit search.
 
+use crate::color::Color;
 use crate::material::Material;
 use crate::math::{quadratic_roots, Ray, Vec3};
 use crate::scene::{BoxShape, Cone, Cylinder, Disk, Object, Plane, Scene, Sphere};
@@ -19,6 +20,32 @@ pub struct Hit {
     pub normal: Vec3,
     /// Surface material of the object that was hit.
     pub material: Material,
+    /// Horizontal surface coordinate, in world units for most shapes.
+    pub u: f64,
+    /// Vertical surface coordinate, in world units for most shapes.
+    pub v: f64,
+}
+
+impl Hit {
+    /// Surface color at the hit point, resolving any procedural pattern.
+    pub fn albedo(&self) -> Color {
+        self.material.albedo_at(self.u, self.v)
+    }
+}
+
+/// World-space `(u, v)` coordinates for a point on a plane with unit `normal`.
+fn planar_uv(point: Vec3, origin: Vec3, normal: Vec3) -> (f64, f64) {
+    let (tangent, bitangent, _) = normal.orthonormal_basis();
+    let offset = point - origin;
+    (offset.dot(tangent), offset.dot(bitangent))
+}
+
+/// Arc-length `(u, v)` coordinates on a sphere of `radius`.
+fn spherical_uv(offset: Vec3, radius: f64) -> (f64, f64) {
+    let dir = offset.normalized();
+    let u = dir.z.atan2(dir.x) * radius;
+    let v = dir.y.clamp(-1.0, 1.0).asin() * radius;
+    (u, v)
 }
 
 /// Find the nearest object hit by `ray`, if any.
@@ -70,12 +97,16 @@ fn intersect_sphere(ray: &Ray, sphere: &Sphere) -> Option<Hit> {
     };
 
     let point = ray.at(t);
-    let normal = (point - sphere.center()).normalized();
+    let offset = point - sphere.center();
+    let normal = offset.normalized();
+    let (u, v) = spherical_uv(offset, sphere.radius);
     Some(Hit {
         t,
         point,
         normal,
         material: sphere.material,
+        u,
+        v,
     })
 }
 
@@ -83,11 +114,15 @@ fn intersect_sphere(ray: &Ray, sphere: &Sphere) -> Option<Hit> {
 fn intersect_plane(ray: &Ray, plane: &Plane) -> Option<Hit> {
     let normal = plane.normal().normalized();
     let t = ray_plane_distance(ray, plane.point(), normal)?;
+    let point = ray.at(t);
+    let (u, v) = planar_uv(point, plane.point(), normal);
     Some(Hit {
         t,
-        point: ray.at(t),
+        point,
         normal,
         material: plane.material,
+        u,
+        v,
     })
 }
 
@@ -213,11 +248,20 @@ fn intersect_box(ray: &Ray, box_shape: &BoxShape) -> Option<Hit> {
         _ => Vec3::new(0.0, 0.0, sign),
     };
 
+    let point = ray.at(t);
+    let (u, v) = match axis {
+        0 => (point.y, point.z),
+        1 => (point.x, point.z),
+        _ => (point.x, point.y),
+    };
+
     Some(Hit {
         t,
-        point: ray.at(t),
+        point,
         normal,
         material: box_shape.material,
+        u,
+        v,
     })
 }
 
@@ -264,11 +308,19 @@ fn intersect_cylinder(ray: &Ray, cylinder: &Cylinder) -> Option<Hit> {
     }
 
     let (t, local_normal) = best?;
+    let local_point = o + d * t;
+    let (u, v) = if local_normal.y.abs() > 0.5 {
+        (local_point.x, local_point.z)
+    } else {
+        (local_point.z.atan2(local_point.x) * radius, local_point.y)
+    };
     Some(Hit {
         t,
         point: ray.at(t),
         normal: frame.to_world(local_normal).normalized(),
         material: cylinder.material,
+        u,
+        v,
     })
 }
 
@@ -323,11 +375,22 @@ fn intersect_cone(ray: &Ray, cone: &Cone) -> Option<Hit> {
     }
 
     let (t, local_normal) = best?;
+    let local_point = o + d * t;
+    let (u, v) = if local_normal.y.abs() > 0.5 {
+        (local_point.x, local_point.z)
+    } else {
+        (
+            local_point.z.atan2(local_point.x) * radius,
+            local_point.y + half_height,
+        )
+    };
     Some(Hit {
         t,
         point: ray.at(t),
         normal: frame.to_world(local_normal).normalized(),
         material: cone.material,
+        u,
+        v,
     })
 }
 
@@ -348,11 +411,14 @@ fn intersect_disk(ray: &Ray, disk: &Disk) -> Option<Hit> {
     if offset.dot(offset) > disk.radius * disk.radius {
         return None;
     }
+    let (u, v) = planar_uv(point, center, normal);
     Some(Hit {
         t,
         point,
         normal,
         material: disk.material,
+        u,
+        v,
     })
 }
 
@@ -656,5 +722,103 @@ mod tests {
         let hit = closest_hit(&scene, &ray).expect("ray should hit the disk");
         assert!((hit.t - 3.0).abs() < 1e-9);
         assert_eq!(hit.material.albedo, [0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn plane_uv_is_world_space() {
+        let plane = Plane {
+            point: [0.0, -1.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::new(2.0, 0.0, 3.0), Vec3::new(0.0, -1.0, 0.0));
+        let hit = intersect_plane(&ray, &plane).expect("ray should hit the plane");
+        assert!((hit.u + 3.0).abs() < 1e-9);
+        assert!((hit.v + 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sphere_uv_uses_spherical_coordinates() {
+        let sphere = Sphere {
+            center: [0.0, 0.0, 0.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = intersect_sphere(&ray, &sphere).expect("ray should hit the sphere");
+        assert!((hit.u - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        assert!(hit.v.abs() < 1e-9);
+
+        let ray = Ray::new(Vec3::new(0.0, 5.0, 0.0), Vec3::new(0.0, -1.0, 0.0));
+        let hit = intersect_sphere(&ray, &sphere).expect("ray should hit the sphere");
+        assert!(hit.u.abs() < 1e-9);
+        assert!((hit.v - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn box_uv_uses_face_coordinates() {
+        let box_shape = BoxShape {
+            center: [0.0, 0.0, -5.0],
+            size: [2.0, 2.0, 2.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::new(0.5, 0.25, 0.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = intersect_box(&ray, &box_shape).expect("ray should hit the box");
+        assert!((hit.u - 0.5).abs() < 1e-9);
+        assert!((hit.v - 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cylinder_uv_covers_side_and_cap() {
+        let cylinder = Cylinder {
+            center: [0.0, 0.0, -5.0],
+            radius: 1.0,
+            height: 2.0,
+            axis: [0.0, 1.0, 0.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let hit = intersect_cylinder(&ray, &cylinder).expect("ray should hit the side");
+        assert!((hit.u - std::f64::consts::PI).abs() < 1e-9);
+        assert!(hit.v.abs() < 1e-9);
+
+        let ray = Ray::new(Vec3::new(0.0, 5.0, -5.0), Vec3::new(0.0, -1.0, 0.0));
+        let hit = intersect_cylinder(&ray, &cylinder).expect("ray should hit the cap");
+        assert!(hit.u.abs() < 1e-9);
+        assert!(hit.v.abs() < 1e-9);
+    }
+
+    #[test]
+    fn cone_uv_covers_side_and_base() {
+        let cone = Cone {
+            center: [0.0, 0.0, -5.0],
+            radius: 1.0,
+            height: 2.0,
+            axis: [0.0, 1.0, 0.0],
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let hit = intersect_cone(&ray, &cone).expect("ray should hit the side");
+        assert!((hit.u - std::f64::consts::PI).abs() < 1e-9);
+        assert!((hit.v - 1.0).abs() < 1e-9);
+
+        let ray = Ray::new(Vec3::new(0.0, -5.0, -5.0), Vec3::new(0.0, 1.0, 0.0));
+        let hit = intersect_cone(&ray, &cone).expect("ray should hit the base");
+        assert!(hit.u.abs() < 1e-9);
+        assert!(hit.v.abs() < 1e-9);
+    }
+
+    #[test]
+    fn disk_uv_is_planar() {
+        let disk = Disk {
+            center: [0.0, 0.0, -5.0],
+            normal: [0.0, 0.0, 1.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 1.0, 1.0]),
+        };
+        let ray = Ray::new(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = intersect_disk(&ray, &disk).expect("ray should hit the disk");
+        assert!((hit.u - 0.5).abs() < 1e-9);
+        assert!((hit.v + 0.25).abs() < 1e-9);
     }
 }

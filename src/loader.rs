@@ -224,4 +224,38 @@ lights: []
             _ => panic!("expected a disk"),
         }
     }
+
+    #[test]
+    fn parses_checker_pattern_and_linearizes_colors() {
+        let yaml = r#"
+camera:
+  position: [0.0, 0.0, 0.0]
+  look_at: [0.0, 0.0, -1.0]
+image:
+  width: 10
+  height: 10
+objects:
+  - type: plane
+    point: [0.0, -1.0, 0.0]
+    normal: [0.0, 1.0, 0.0]
+    material:
+      pattern:
+        type: checker
+        color_a: white
+        color_b: gray
+        scale: 0.5
+lights: []
+"#;
+        let scene = parse_scene(yaml).expect("scene with a checker pattern should parse");
+        let material = match &scene.objects[0] {
+            Object::Plane(plane) => plane.material,
+            _ => panic!("expected a plane"),
+        };
+        let Some(crate::material::Pattern::Checker(checker)) = material.pattern else {
+            panic!("expected a checker pattern");
+        };
+        assert_eq!(checker.scale, 0.5);
+        assert!((checker.color_a[0] - 1.0).abs() < 1e-9);
+        assert!((checker.color_b[0] - srgb_to_linear(0.5)).abs() < 1e-9);
+    }
 }

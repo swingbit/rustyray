@@ -37,9 +37,7 @@ impl Scene {
             light.color = color_to_linear(light.color);
         }
         for object in &mut self.objects {
-            let material = object.material_mut();
-            material.albedo = color_to_linear(material.albedo);
-            material.specular = color_to_linear(material.specular);
+            object.material_mut().linearize_colors();
         }
     }
 }

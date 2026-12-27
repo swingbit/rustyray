@@ -202,7 +202,7 @@ fn trace_transparent(
         None => reflected,
     };
 
-    let tinted = color_mul(transmitted, hit.material.albedo);
+    let tinted = color_mul(transmitted, hit.albedo());
     color_blend(local, tinted, transparency)
 }
 
@@ -229,9 +229,9 @@ fn fresnel_reflectance(cos_i: f64, ior: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Material;
+    use crate::material::{Checker, Material, Pattern};
     use crate::math::Vec3;
-    use crate::scene::{Object, Sphere};
+    use crate::scene::{Object, Plane, Sphere};
     use crate::test_util::test_scene;
 
     #[test]
@@ -458,5 +458,28 @@ mod tests {
         for (index, pixel) in seen {
             assert_eq!(image.pixels[index], pixel);
         }
+    }
+
+    #[test]
+    fn checker_pattern_varies_across_a_plane() {
+        let plane = Object::Plane(Plane {
+            point: [0.0, 0.0, -1.0],
+            normal: [0.0, 0.0, 1.0],
+            material: Material {
+                pattern: Some(Pattern::Checker(Checker {
+                    color_a: [1.0, 0.0, 0.0],
+                    color_b: [0.0, 0.0, 1.0],
+                    scale: 1.0,
+                })),
+                ..Material::matte([0.0, 0.0, 0.0])
+            },
+        });
+        let mut scene = test_scene(vec![plane], vec![]);
+        scene.image.width = 2;
+        scene.image.height = 2;
+        let options = RenderOptions::from_quality(0);
+        let image = render(&scene, &options);
+        assert!(image.pixels.contains(&[255, 0, 0]));
+        assert!(image.pixels.contains(&[0, 0, 255]));
     }
 }
