@@ -4,13 +4,16 @@ use crate::color::{Color, linear_to_srgb};
 
 /// A simple RGB image buffer.
 pub struct Image {
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
     /// Row-major pixels, each as `[r, g, b]` in the range `0..=255`.
     pub pixels: Vec<[u8; 3]>,
 }
 
 impl Image {
+    /// Create a black image with the given dimensions.
     pub fn new(width: u32, height: u32) -> Self {
         Self {
             width,

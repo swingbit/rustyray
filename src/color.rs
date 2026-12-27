@@ -6,18 +6,22 @@ use serde::{Deserialize, Deserializer};
 /// A linear RGB color, each channel in `0.0..=1.0`.
 pub type Color = [f64; 3];
 
+/// Add two colors component-wise.
 pub fn color_add(a: Color, b: Color) -> Color {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
+/// Multiply two colors component-wise (for example, albedo by light color).
 pub fn color_mul(a: Color, b: Color) -> Color {
     [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
 }
 
+/// Scale every channel of a color by `s`.
 pub fn color_scale(a: Color, s: f64) -> Color {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
+/// Linearly interpolate from `a` to `b` by `t` (`0.0` gives `a`, `1.0` gives `b`).
 pub fn color_blend(a: Color, b: Color, t: f64) -> Color {
     [
         a[0] * (1.0 - t) + b[0] * t,
@@ -57,13 +61,21 @@ pub fn color_to_linear(color: Color) -> Color {
 /// Named colors as linear RGB values corresponding to the sRGB colors of the
 /// same name. Pure primaries are identical in both spaces; midtones such as
 /// [`GRAY`] and [`ORANGE`] are converted from their sRGB values.
+/// Linear black.
 pub const BLACK: Color = [0.0, 0.0, 0.0];
+/// Linear white.
 pub const WHITE: Color = [1.0, 1.0, 1.0];
+/// Linear red.
 pub const RED: Color = [1.0, 0.0, 0.0];
+/// Linear green.
 pub const GREEN: Color = [0.0, 1.0, 0.0];
+/// Linear blue.
 pub const BLUE: Color = [0.0, 0.0, 1.0];
+/// Linear yellow.
 pub const YELLOW: Color = [1.0, 1.0, 0.0];
+/// Linear cyan.
 pub const CYAN: Color = [0.0, 1.0, 1.0];
+/// Linear magenta.
 pub const MAGENTA: Color = [1.0, 0.0, 1.0];
 /// sRGB `(0.5, 0.5, 0.5)` converted to linear.
 pub const GRAY: Color = [0.214041, 0.214041, 0.214041];

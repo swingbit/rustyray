@@ -12,13 +12,21 @@ pub const DEFAULT_AA_SAMPLES: u32 = 4;
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
+    /// Lambertian diffuse shading from scene lights.
     Diffuse,
+    /// Hard shadow rays that block light.
     Shadows,
+    /// Area-light sampling for soft shadows.
     SoftShadows,
+    /// Mirror-like reflection rays.
     Reflections,
+    /// Transmission and refraction through transparent surfaces.
     Refraction,
+    /// sRGB gamma encoding of the output image.
     Gamma,
+    /// Multiple jittered samples per pixel.
     AntiAliasing,
+    /// Lens sampling for depth of field.
     DepthOfField,
 }
 

@@ -49,6 +49,7 @@ struct RenderRegistry {
 }
 
 impl RenderRegistry {
+    /// Register a render token and return its unique id.
     fn register(&mut self, token: CancelToken) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -56,6 +57,7 @@ impl RenderRegistry {
         id
     }
 
+    /// Cancel the render with `id`, returning whether it was still active.
     fn cancel(&mut self, id: u64) -> bool {
         match self.active.get(&id) {
             Some(token) => {
@@ -66,6 +68,7 @@ impl RenderRegistry {
         }
     }
 
+    /// Forget a render that has finished.
     fn remove(&mut self, id: u64) {
         self.active.remove(&id);
     }
@@ -111,6 +114,7 @@ pub fn serve(
     Ok(())
 }
 
+/// Route a single HTTP request to the matching handler.
 fn handle_request(
     request: Request,
     initial_scene: &str,
@@ -166,6 +170,7 @@ fn handle_request(
     }
 }
 
+/// Respond with the initial scene YAML and its suggested file name.
 fn respond_scene(request: Request, scene: &str, name: &str) {
     let response = Response::from_data(scene.as_bytes().to_vec())
         .with_status_code(200)
@@ -174,6 +179,7 @@ fn respond_scene(request: Request, scene: &str, name: &str) {
     let _ = request.respond(response);
 }
 
+/// Load a scene file from the scenes directory and return its contents.
 fn handle_load_scene(request: Request, scenes_dir: &Path, name: &str) {
     if !valid_scene_name(name) {
         respond_text(
@@ -190,6 +196,7 @@ fn handle_load_scene(request: Request, scenes_dir: &Path, name: &str) {
     }
 }
 
+/// Save the request body as a scene file in the scenes directory.
 fn handle_save_scene(mut request: Request, scenes_dir: &Path, name: &str) {
     if !valid_scene_name(name) {
         respond_text(
@@ -216,6 +223,7 @@ fn handle_save_scene(mut request: Request, scenes_dir: &Path, name: &str) {
     }
 }
 
+/// List the valid YAML scene files in `scenes_dir`, sorted by name.
 fn list_scenes(scenes_dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = match fs::read_dir(scenes_dir) {
         Ok(entries) => entries
@@ -230,6 +238,7 @@ fn list_scenes(scenes_dir: &Path) -> Vec<String> {
     names
 }
 
+/// Read a scene file from `scenes_dir`, rejecting unsafe names.
 fn load_scene_file(scenes_dir: &Path, name: &str) -> Result<String, String> {
     if !valid_scene_name(name) {
         return Err("invalid scene name".to_string());
@@ -238,6 +247,7 @@ fn load_scene_file(scenes_dir: &Path, name: &str) -> Result<String, String> {
         .map_err(|err| format!("could not read '{name}': {err}"))
 }
 
+/// Write a scene file to `scenes_dir`, rejecting unsafe names.
 fn save_scene_file(scenes_dir: &Path, name: &str, contents: &str) -> Result<(), String> {
     if !valid_scene_name(name) {
         return Err("invalid scene name".to_string());
@@ -248,6 +258,7 @@ fn save_scene_file(scenes_dir: &Path, name: &str, contents: &str) -> Result<(), 
         .map_err(|err| format!("could not write '{name}': {err}"))
 }
 
+/// Whether `name` is a single YAML file name with no path components.
 fn valid_scene_name(name: &str) -> bool {
     if name.is_empty() || name.chars().any(|c| c.is_control()) {
         return false;
@@ -264,6 +275,7 @@ fn valid_scene_name(name: &str) -> bool {
     )
 }
 
+/// Decode `%XX` escapes in a URL path segment.
 fn percent_decode(input: &str) -> Option<String> {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -285,6 +297,8 @@ fn percent_decode(input: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Parse a render request, start rendering in a background thread, and stream
+/// the resulting pixels back to the client.
 fn handle_render(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
     let mut body = String::new();
     if let Err(err) = request.as_reader().read_to_string(&mut body) {
@@ -330,6 +344,7 @@ fn handle_render(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
     };
     let cancel_for_callback = cancel.clone();
     let renders_for_thread = Arc::clone(renders);
+    // Render in the background so the response can stream pixels as they arrive.
     thread::spawn(move || {
         render_with_progress_cancellable(&scene, &options, &cancel, |index, pixel| {
             // If the client disconnects, the receiver is dropped and sending
@@ -360,6 +375,7 @@ fn handle_render(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
     let _ = request.respond(response);
 }
 
+/// Cancel an in-progress render identified by the request body.
 fn handle_cancel(mut request: Request, renders: &Arc<Mutex<RenderRegistry>>) {
     let mut body = String::new();
     if let Err(err) = request.as_reader().read_to_string(&mut body) {
@@ -410,6 +426,7 @@ struct PixelStream {
 }
 
 impl PixelStream {
+    /// Wrap a pixel receiver in a stream adapter.
     fn new(receiver: Receiver<(u32, [u8; 3])>) -> Self {
         Self {
             receiver,
@@ -418,6 +435,7 @@ impl PixelStream {
         }
     }
 
+    /// Fill `buffer` with the next frame, returning `false` when the render ends.
     fn fill_buffer(&mut self) -> bool {
         self.buffer.clear();
         self.offset = 0;
@@ -461,6 +479,7 @@ impl Read for PixelStream {
     }
 }
 
+/// Respond with a plain-text body and the given status code.
 fn respond_text(request: Request, status: u16, content_type: &str, body: &str) {
     let response = Response::from_data(body.as_bytes().to_vec())
         .with_status_code(status)
@@ -468,25 +487,34 @@ fn respond_text(request: Request, status: u16, content_type: &str, body: &str) {
     let _ = request.respond(response);
 }
 
+/// Build an HTTP header from a name and value.
 fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("valid HTTP header")
 }
 
+/// The JSON/YAML body of a `POST /api/render` request.
 #[derive(Debug, Deserialize)]
 struct RenderRequest {
+    /// Scene YAML to render.
     scene: String,
+    /// Optional render option overrides.
     #[serde(default)]
     options: RequestOptions,
 }
 
+/// Render options supplied by the web interface.
 #[derive(Debug, Default, Deserialize)]
 struct RequestOptions {
+    /// Cumulative quality level, if given.
     quality: Option<u8>,
+    /// Anti-aliasing samples per pixel, if given.
     aa_samples: Option<u32>,
+    /// Individual feature overrides.
     #[serde(default)]
     features: FeatureFlags,
 }
 
+/// Per-feature overrides from the web interface.
 #[derive(Debug, Default, Deserialize)]
 struct FeatureFlags {
     diffuse: Option<bool>,
@@ -500,6 +528,7 @@ struct FeatureFlags {
 }
 
 impl RequestOptions {
+    /// Resolve the request options into [`RenderOptions`].
     fn into_render_options(self) -> RenderOptions {
         let mut options = match self.quality {
             Some(level) => RenderOptions::from_quality(level),

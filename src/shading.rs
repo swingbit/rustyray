@@ -99,6 +99,7 @@ fn light_contribution(
         light.intensity * cos,
     );
 
+    // Blinn-Phong specular highlight using the half vector between light and view.
     let half = (dir + view).normalized();
     let spec = hit.normal.dot(half).max(0.0).powf(hit.material.shininess);
     let specular = color_scale(

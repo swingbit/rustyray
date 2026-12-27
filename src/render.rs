@@ -66,8 +66,9 @@ where
 /// Render the scene, calling `on_pixel` as each pixel is computed, and stop
 /// early if `cancel` is triggered.
 ///
-/// Pixels that were not rendered before cancellation keep their default black
-/// value in the returned image.
+/// Cancellation is checked once per pixel, so a pixel already in progress
+/// finishes before the render stops. Pixels that were not rendered keep their
+/// default black value in the returned image.
 pub fn render_with_progress_cancellable<F>(
     scene: &Scene,
     options: &RenderOptions,
@@ -96,7 +97,7 @@ where
             let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
             let color = if anti_aliasing || depth_of_field {
-                sample_pixel(scene, &camera, options, &mut rng, x, y, width, height)
+                sample_pixel(scene, &camera, options, &mut rng, x, y)
             } else {
                 let ray = camera.ray_for_pixel(x, y, width, height, &mut rng);
                 trace(scene, &ray, options, &mut rng, MAX_DEPTH)
@@ -137,9 +138,9 @@ fn sample_pixel(
     rng: &mut Rng,
     x: u32,
     y: u32,
-    width: u32,
-    height: u32,
 ) -> Color {
+    let width = scene.image.width;
+    let height = scene.image.height;
     let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
     let samples = if camera.has_depth_of_field() {
         options.aa_samples().max(DOF_SAMPLES)
@@ -173,6 +174,7 @@ fn sample_pixel(
     [sum[0] * inv, sum[1] * inv, sum[2] * inv]
 }
 
+/// Deterministic per-pixel seed so renders are reproducible.
 fn pixel_seed(x: u32, y: u32) -> u64 {
     ((x as u64) << 32) ^ (y as u64) ^ 0x9E37_79B9_7F4A_7C15
 }
@@ -196,9 +198,8 @@ fn trace(
         return local;
     }
 
-    let transparency = hit.material.transparency.clamp(0.0, 1.0);
-    if options.has(Feature::Refraction) && transparency > 0.0 {
-        return trace_transparent(scene, ray, &hit, options, rng, depth, local, transparency);
+    if options.has(Feature::Refraction) && hit.material.transparency > 0.0 {
+        return trace_transparent(scene, ray, &hit, options, rng, depth, local);
     }
 
     if !options.has(Feature::Reflections) || hit.material.reflectivity <= 0.0 {
@@ -222,8 +223,8 @@ fn trace_transparent(
     rng: &mut Rng,
     depth: u32,
     local: Color,
-    transparency: f64,
 ) -> Color {
+    let transparency = hit.material.transparency.clamp(0.0, 1.0);
     let ior = hit.material.refractive_index.max(1.0);
     // Orient the normal against the incoming ray and pick the index ratio.
     let (normal, eta) = if ray.direction.dot(hit.normal) < 0.0 {

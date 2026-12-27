@@ -28,6 +28,7 @@ fn default_scale() -> f64 {
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Pattern {
+    /// Alternating two-color checkerboard.
     Checker(Checker),
 }
 
@@ -46,9 +47,11 @@ impl Pattern {
 /// Alternating two-color checkerboard in surface UV space.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Checker {
+    /// Color of cells where the checker parity is even (default white).
     #[serde(default = "default_color")]
     #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub color_a: Color,
+    /// Color of cells where the checker parity is odd (default black).
     #[serde(default = "default_black")]
     #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub color_b: Color,
@@ -74,15 +77,19 @@ impl Checker {
 /// How a surface responds to light.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Material {
+    /// Base surface color (default white). Overridden by `pattern` when set.
     #[serde(default = "default_color")]
     #[serde(alias = "color")]
     #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub albedo: Color,
+    /// Specular highlight color (default black, meaning no highlight).
     #[serde(default)]
     #[serde(deserialize_with = "crate::color::deserialize_color")]
     pub specular: Color,
+    /// Blinn-Phong specular exponent; higher values give tighter highlights.
     #[serde(default = "default_shininess")]
     pub shininess: f64,
+    /// Fraction of light reflected as a mirror, in `0.0..=1.0` (default `0.0`).
     #[serde(default)]
     pub reflectivity: f64,
     /// Fraction of light transmitted through the surface (0 = opaque, 1 = clear).

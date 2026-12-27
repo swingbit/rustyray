@@ -2,6 +2,7 @@
 
 use crate::scene::{Camera, ImageSettings, Light, Object, Scene};
 
+/// Build a small 1×1 scene with a default camera and background.
 pub fn test_scene(objects: Vec<Object>, lights: Vec<Light>) -> Scene {
     Scene {
         camera: Camera {

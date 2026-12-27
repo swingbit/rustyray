@@ -1,5 +1,8 @@
 "use strict";
 
+// The server streams rendered pixels as binary frames: a little-endian u32
+// pixel count followed by that many records of u32 pixel index + RGB bytes.
+
 const FEATURES = [
   "diffuse",
   "shadows",
@@ -34,6 +37,8 @@ const checkboxes = Object.fromEntries(
 let currentObjectUrl = null;
 let currentFileName = "scene.yaml";
 let rendering = false;
+// The active render's fetch controller and server-side render id, used to
+// stop it from the Stop button.
 let currentAbortController = null;
 let currentRenderId = null;
 
@@ -67,6 +72,8 @@ function collectOptions() {
   };
 }
 
+// Incremented whenever a render starts or is stopped so stale responses and
+// scheduled canvas draws are ignored.
 let renderGeneration = 0;
 
 async function renderScene() {
@@ -150,6 +157,7 @@ async function renderScene() {
       merged.set(value, pending.length);
       pending = merged;
 
+      // Decode as many complete frames as the buffered bytes contain.
       let offset = 0;
       while (pending.length - offset >= 4) {
         const view = new DataView(pending.buffer, pending.byteOffset + offset, 4);
@@ -213,6 +221,8 @@ async function renderScene() {
   }
 }
 
+// Ask the server to cancel the active render, abort the streaming fetch, and
+// reset the UI immediately.
 function stopRender() {
   if (!rendering) return;
   renderGeneration += 1;

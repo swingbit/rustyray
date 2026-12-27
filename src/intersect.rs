@@ -1,4 +1,9 @@
 //! Ray–object intersection and closest-hit search.
+//!
+//! Each intersection routine also computes surface UV coordinates for
+//! procedural patterns. UVs are in world units for most shapes: planes and
+//! disks use a tangent-plane projection, boxes use the two in-face
+//! coordinates, and spheres, cylinders, and cones use arc length.
 
 use crate::color::Color;
 use crate::material::Material;
@@ -180,6 +185,9 @@ fn keep_nearest(best: &mut Option<(f64, Vec3)>, t: f64, normal: Vec3) {
 }
 
 /// Return the hit at which `ray` meets an axis-aligned box, if it does.
+///
+/// Uses the slab method: intersect the ray with each pair of parallel faces
+/// and keep the overlapping interval.
 fn intersect_box(ray: &Ray, box_shape: &BoxShape) -> Option<Hit> {
     let half = box_shape.size() * 0.5;
     if half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 {
@@ -309,6 +317,7 @@ fn intersect_cylinder(ray: &Ray, cylinder: &Cylinder) -> Option<Hit> {
 
     let (t, local_normal) = best?;
     let local_point = o + d * t;
+    // Cap normals point along the axis, so their local y component is ±1.
     let (u, v) = if local_normal.y.abs() > 0.5 {
         (local_point.x, local_point.z)
     } else {
@@ -376,6 +385,7 @@ fn intersect_cone(ray: &Ray, cone: &Cone) -> Option<Hit> {
 
     let (t, local_normal) = best?;
     let local_point = o + d * t;
+    // The base cap normal points along the axis, so its local y component is -1.
     let (u, v) = if local_normal.y.abs() > 0.5 {
         (local_point.x, local_point.z)
     } else {

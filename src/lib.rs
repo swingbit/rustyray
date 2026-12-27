@@ -17,6 +17,9 @@
 //! - [`render`]    — turns a scene into an image.
 //! - [`web`]       — local web interface for editing and rendering scenes.
 
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
 pub mod camera;
 pub mod color;
 pub mod image;

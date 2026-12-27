@@ -5,16 +5,21 @@ use std::ops::{Add, Mul, Sub};
 /// A 3D vector (also used for points and colors).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec3 {
+    /// X component.
     pub x: f64,
+    /// Y component.
     pub y: f64,
+    /// Z component.
     pub z: f64,
 }
 
 impl Vec3 {
+    /// Create a vector from its components.
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
 
+    /// The zero vector.
     pub const fn zero() -> Self {
         Self::new(0.0, 0.0, 0.0)
     }
@@ -24,10 +29,12 @@ impl Vec3 {
         Self::new(a[0], a[1], a[2])
     }
 
+    /// Dot product of two vectors.
     pub fn dot(self, other: Self) -> f64 {
         self.x * other.x + self.y * other.y + self.z * other.z
     }
 
+    /// Cross product of two vectors.
     pub fn cross(self, other: Self) -> Self {
         Self::new(
             self.y * other.z - self.z * other.y,
@@ -36,6 +43,7 @@ impl Vec3 {
         )
     }
 
+    /// Euclidean length of the vector.
     pub fn length(self) -> f64 {
         self.dot(self).sqrt()
     }
@@ -117,11 +125,14 @@ pub fn quadratic_roots(a: f64, b: f64, c: f64) -> [Option<f64>; 2] {
 /// A ray: an origin and a (unit-length) direction.
 #[derive(Debug, Clone, Copy)]
 pub struct Ray {
+    /// Starting point of the ray.
     pub origin: Vec3,
+    /// Unit-length direction of the ray.
     pub direction: Vec3,
 }
 
 impl Ray {
+    /// Create a ray, normalizing `direction`.
     pub fn new(origin: Vec3, direction: Vec3) -> Self {
         Self {
             origin,

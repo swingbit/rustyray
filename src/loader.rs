@@ -10,11 +10,24 @@ use crate::scene::Scene;
 #[derive(Debug)]
 pub enum SceneError {
     /// The file could not be read.
-    Io { path: PathBuf, source: std::io::Error },
+    Io {
+        /// Path of the file that could not be read.
+        path: PathBuf,
+        /// Underlying I/O error.
+        source: std::io::Error,
+    },
     /// The file was read but is not valid scene YAML.
-    Parse { path: PathBuf, source: serde_yaml_ng::Error },
+    Parse {
+        /// Path of the file that could not be parsed.
+        path: PathBuf,
+        /// Underlying YAML parse error.
+        source: serde_yaml_ng::Error,
+    },
     /// Scene YAML supplied directly (for example by the web interface) is invalid.
-    ParseText { source: serde_yaml_ng::Error },
+    ParseText {
+        /// Underlying YAML parse error.
+        source: serde_yaml_ng::Error,
+    },
 }
 
 impl fmt::Display for SceneError {
@@ -43,6 +56,7 @@ impl std::error::Error for SceneError {
     }
 }
 
+/// Parse scene YAML and convert its sRGB-authored colors to linear.
 fn parse_scene_yaml(yaml: &str) -> Result<Scene, serde_yaml_ng::Error> {
     let mut scene: Scene = serde_yaml_ng::from_str(yaml)?;
     scene.linearize_colors();
