@@ -5,6 +5,9 @@ use std::fmt;
 /// Default number of anti-aliasing samples per pixel.
 pub const DEFAULT_AA_SAMPLES: u32 = 4;
 
+/// Default maximum recursion depth for reflected and refracted rays.
+pub const DEFAULT_MAX_DEPTH: u32 = 5;
+
 /// A single rendering feature that can be toggled on or off.
 ///
 /// Variants are ordered by quality level: the level of a feature is its
@@ -72,6 +75,7 @@ impl Feature {
 pub struct RenderOptions {
     enabled: u8,
     aa_samples: u32,
+    max_depth: u32,
 }
 
 impl Default for RenderOptions {
@@ -94,6 +98,7 @@ impl RenderOptions {
         Self {
             enabled,
             aa_samples: DEFAULT_AA_SAMPLES,
+            max_depth: DEFAULT_MAX_DEPTH,
         }
     }
 
@@ -129,6 +134,19 @@ impl RenderOptions {
         self.aa_samples = samples.max(1);
         self.set(Feature::AntiAliasing, self.aa_samples > 1);
     }
+
+    /// Maximum recursion depth for reflected and refracted rays.
+    pub fn max_depth(self) -> u32 {
+        self.max_depth
+    }
+
+    /// Set the maximum recursion depth for reflected and refracted rays.
+    ///
+    /// The depth is clamped to at least 1. Higher values allow more nested
+    /// transparent surfaces to be traversed.
+    pub fn set_max_depth(&mut self, depth: u32) {
+        self.max_depth = depth.max(1);
+    }
 }
 
 impl fmt::Display for RenderOptions {
@@ -139,7 +157,7 @@ impl fmt::Display for RenderOptions {
             }
             write!(f, "{}={}", feature.name(), self.has(*feature))?;
         }
-        write!(f, ", aa_samples={}", self.aa_samples)
+        write!(f, ", aa_samples={}, max_depth={}", self.aa_samples, self.max_depth)
     }
 }
 
@@ -180,6 +198,18 @@ mod tests {
         options.disable(Feature::Shadows);
         assert!(!options.has(Feature::Shadows));
         assert!(options.has(Feature::Diffuse));
+    }
+
+    #[test]
+    fn max_depth_defaults_and_clamps() {
+        let mut options = RenderOptions::default();
+        assert_eq!(options.max_depth(), DEFAULT_MAX_DEPTH);
+
+        options.set_max_depth(12);
+        assert_eq!(options.max_depth(), 12);
+
+        options.set_max_depth(0);
+        assert_eq!(options.max_depth(), 1);
     }
 
     #[test]

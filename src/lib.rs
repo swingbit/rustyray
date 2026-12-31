@@ -6,6 +6,7 @@
 //! - [`math`]      — vectors and rays.
 //! - [`color`]     — linear RGB colors and color arithmetic.
 //! - [`scene`]     — the in-memory scene description (camera, objects, lights).
+//! - [`generator`] — procedural object generators expanded at load time.
 //! - [`material`]  — surface materials and presets.
 //! - [`loader`]    — reads a scene from a YAML file.
 //! - [`camera`]    — camera basis and primary-ray generation.
@@ -22,6 +23,7 @@
 
 pub mod camera;
 pub mod color;
+pub mod generator;
 pub mod image;
 pub mod intersect;
 pub mod loader;

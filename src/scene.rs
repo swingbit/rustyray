@@ -7,6 +7,7 @@
 use serde::Deserialize;
 
 use crate::color::{color_to_linear, Color};
+use crate::generator::Generator;
 use crate::material::{default_color, Material};
 use crate::math::Vec3;
 
@@ -24,6 +25,9 @@ pub struct Scene {
     /// Objects that rays can hit.
     #[serde(default)]
     pub objects: Vec<Object>,
+    /// Procedural generators expanded into `objects` when the scene is loaded.
+    #[serde(default)]
+    pub generators: Vec<Generator>,
     /// Light sources that illuminate the objects.
     #[serde(default)]
     pub lights: Vec<Light>,
@@ -34,6 +38,19 @@ fn default_background() -> Color {
 }
 
 impl Scene {
+    /// Expand procedural generators into concrete objects.
+    ///
+    /// Generated objects are appended to `objects` and the generator list is
+    /// cleared. Call this before [`Scene::linearize_colors`] so generated
+    /// materials are linearized too.
+    pub fn expand_generators(&mut self) {
+        let generators = std::mem::take(&mut self.generators);
+        for generator in &generators {
+            let generated = generator.expand(&self.objects);
+            self.objects.extend(generated);
+        }
+    }
+
     /// Convert all sRGB-authored colors in the scene to linear.
     pub fn linearize_colors(&mut self) {
         self.background = color_to_linear(self.background);

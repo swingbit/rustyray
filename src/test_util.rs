@@ -19,6 +19,7 @@ pub fn test_scene(objects: Vec<Object>, lights: Vec<Light>) -> Scene {
         },
         background: [0.1, 0.2, 0.3],
         objects,
+        generators: Vec::new(),
         lights,
     }
 }

@@ -33,6 +33,9 @@ const DEFAULT_SCENE: &str = include_str!("../scenes/simple.yaml");
 /// Upper bound on anti-aliasing samples accepted from the web interface.
 const MAX_AA_SAMPLES: u32 = 64;
 
+/// Upper bound on recursion depth accepted from the web interface.
+const MAX_MAX_DEPTH: u32 = 32;
+
 /// The scene shown when the web interface first loads.
 pub struct InitialScene {
     /// YAML contents of the scene.
@@ -509,6 +512,8 @@ struct RequestOptions {
     quality: Option<u8>,
     /// Anti-aliasing samples per pixel, if given.
     aa_samples: Option<u32>,
+    /// Maximum recursion depth for reflected and refracted rays, if given.
+    max_depth: Option<u32>,
     /// Individual feature overrides.
     #[serde(default)]
     features: FeatureFlags,
@@ -536,6 +541,9 @@ impl RequestOptions {
         };
         if let Some(samples) = self.aa_samples {
             options.set_aa_samples(samples.clamp(1, MAX_AA_SAMPLES));
+        }
+        if let Some(depth) = self.max_depth {
+            options.set_max_depth(depth.clamp(1, MAX_MAX_DEPTH));
         }
         let flags = [
             (self.features.diffuse, Feature::Diffuse),
@@ -606,6 +614,20 @@ mod tests {
         assert_eq!(
             request.options.into_render_options().aa_samples(),
             MAX_AA_SAMPLES
+        );
+    }
+
+    #[test]
+    fn max_depth_is_parsed_and_clamped() {
+        let body = r#"{ "scene": "", "options": { "max_depth": 12 } }"#;
+        let request: RenderRequest = serde_yaml_ng::from_str(body).expect("JSON is valid YAML");
+        assert_eq!(request.options.into_render_options().max_depth(), 12);
+
+        let body = r#"{ "scene": "", "options": { "max_depth": 1000 } }"#;
+        let request: RenderRequest = serde_yaml_ng::from_str(body).expect("JSON is valid YAML");
+        assert_eq!(
+            request.options.into_render_options().max_depth(),
+            MAX_MAX_DEPTH
         );
     }
 

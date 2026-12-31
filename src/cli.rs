@@ -37,6 +37,14 @@ pub struct Cli {
     )]
     pub aa_samples: Option<u32>,
 
+    /// Maximum recursion depth for reflected and refracted rays (default: 5)
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub max_depth: Option<u32>,
+
     /// Disable diffuse shading
     #[arg(long)]
     pub no_diffuse: bool,
@@ -81,6 +89,9 @@ impl Cli {
         };
         if let Some(samples) = self.aa_samples {
             options.set_aa_samples(samples);
+        }
+        if let Some(depth) = self.max_depth {
+            options.set_max_depth(depth);
         }
         let disabled = [
             (self.no_diffuse, Feature::Diffuse),
@@ -170,6 +181,17 @@ mod tests {
     #[test]
     fn rejects_zero_aa_samples() {
         assert!(parse(&["--aa-samples", "0", "scene.yaml"]).is_err());
+    }
+
+    #[test]
+    fn max_depth_flag_sets_recursion_depth() {
+        let cli = parse(&["--max-depth", "12", "scene.yaml"]).unwrap();
+        assert_eq!(cli.options().max_depth(), 12);
+    }
+
+    #[test]
+    fn rejects_zero_max_depth() {
+        assert!(parse(&["--max-depth", "0", "scene.yaml"]).is_err());
     }
 
     #[test]

@@ -24,7 +24,7 @@ cargo run -- scenes/simple.yaml output.ppm
 
 Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.ppm output.png`).
 
-`scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features.
+`scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features; `scenes/box_of_spheres.yaml` shows a transparent box of mixed-material spheres on a cone-and-disk pedestal.
 
 Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
 
@@ -47,6 +47,7 @@ By default every rendering feature is enabled. Use `-q`/`--quality` to select a 
 Additional flags:
 
 - `--aa-samples N` — anti-aliasing samples per pixel (default `4`; `1` disables anti-aliasing)
+- `--max-depth N` — maximum recursion depth for reflected and refracted rays (default `5`); raise it for scenes with many nested transparent surfaces
 - `--no-diffuse`, `--no-shadow`, `--no-soft-shadow`, `--no-reflection`, `--no-refraction`, `--no-gamma`, `--no-anti-aliasing`, `--no-depth-of-field` — disable individual features, overriding the quality level
 
 ## Web interface
@@ -55,7 +56,7 @@ Additional flags:
 cargo run --release -- --serve scenes/simple.yaml
 ```
 
-Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls, an image preview, a Stop button to cancel an in-progress render, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
+Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor, render option controls (including AA samples and max depth), an image preview, a Stop button to cancel an in-progress render, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
 
 ## Scene format
 
@@ -99,6 +100,41 @@ Each object has a `type` and a `material`. Supported shapes:
 - `cylinder`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`)
 - `cone`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`); the base is at `center - axis * height / 2` and the apex at `center + axis * height / 2`
 - `disk`: `center`, `normal`, `radius`
+
+## Generators
+
+A top-level `generators` list describes objects procedurally. Generators are expanded into ordinary objects when the scene is loaded, so they can be mixed freely with explicit `objects`. Expansion is deterministic for a given `seed`.
+
+The supported generator is `sphere_scatter`:
+
+```yaml
+generators:
+  - type: sphere_scatter
+    region:
+      type: box
+      center: [0.0, 1.5, 0.0]
+      size: [1.2, 1.0, 1.2]
+    count: 80
+    radius: [0.05, 0.18]
+    seed: 1
+    max_attempts: 500
+    materials:
+      - color: red
+      - color: blue
+        specular: [1.0, 1.0, 1.0]
+        shininess: 80.0
+```
+
+- `region` — where sphere centers are sampled:
+  - `box`: `center`, `size`; spheres are placed uniformly inside the box.
+  - `disk`: `center`, optional `normal` (default `[0, 1, 0]`), `radius`, optional `inner_radius` (default `0.0`), optional `thickness` (default `0.0`); spheres rest on the side the normal points toward, and `thickness` spreads them further along the normal.
+- `count` — number of spheres to place.
+- `radius` — `[min, max]` sphere radius.
+- `seed` — RNG seed (default `0`).
+- `materials` — material palette chosen uniformly for each sphere (default white matte).
+- `max_attempts` — placement attempts per sphere before giving up (default `count * 50`).
+
+Generated spheres never overlap each other or spheres already present in `objects`.
 
 ## Materials
 

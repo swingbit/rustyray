@@ -16,6 +16,7 @@ const FEATURES = [
 
 const editor = document.getElementById("scene-editor");
 const aaSamplesInput = document.getElementById("aa-samples");
+const maxDepthInput = document.getElementById("max-depth");
 const renderButton = document.getElementById("render");
 const stopButton = document.getElementById("stop");
 const sceneSelect = document.getElementById("scene-select");
@@ -61,6 +62,11 @@ function syncAntiAliasingFromSamples() {
   checkboxes.anti_aliasing.checked = samples > 1;
 }
 
+function syncMaxDepth() {
+  const depth = Math.min(32, Math.max(1, Math.floor(Number(maxDepthInput.value) || 1)));
+  maxDepthInput.value = String(depth);
+}
+
 function collectOptions() {
   const features = {};
   for (const key of FEATURES) {
@@ -68,6 +74,7 @@ function collectOptions() {
   }
   return {
     aa_samples: Number(aaSamplesInput.value),
+    max_depth: Number(maxDepthInput.value),
     features,
   };
 }
@@ -336,6 +343,10 @@ aaSamplesInput.addEventListener("change", () => {
   syncAntiAliasingFromSamples();
 });
 
+maxDepthInput.addEventListener("change", () => {
+  syncMaxDepth();
+});
+
 renderButton.addEventListener("click", renderScene);
 stopButton.addEventListener("click", stopRender);
 
@@ -372,4 +383,5 @@ editor.addEventListener("keydown", (event) => {
 });
 
 syncAntiAliasingFromSamples();
+syncMaxDepth();
 loadInitialScene();

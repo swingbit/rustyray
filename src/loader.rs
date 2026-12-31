@@ -56,9 +56,10 @@ impl std::error::Error for SceneError {
     }
 }
 
-/// Parse scene YAML and convert its sRGB-authored colors to linear.
+/// Parse scene YAML, expand generators, and convert sRGB colors to linear.
 fn parse_scene_yaml(yaml: &str) -> Result<Scene, serde_yaml_ng::Error> {
     let mut scene: Scene = serde_yaml_ng::from_str(yaml)?;
+    scene.expand_generators();
     scene.linearize_colors();
     Ok(scene)
 }
@@ -107,6 +108,55 @@ mod tests {
         assert_eq!(scene.lights.len(), 3);
         assert_eq!(scene.camera.aperture, 0.1);
         assert_eq!(scene.camera.focus_distance, 6.2);
+    }
+
+    #[test]
+    fn loads_the_box_of_spheres_scene() {
+        let scene =
+            load_scene("scenes/box_of_spheres.yaml").expect("box of spheres scene should load");
+        assert_eq!(scene.image.width, 800);
+        assert_eq!(scene.image.height, 600);
+        assert_eq!(scene.lights.len(), 3);
+        assert!(scene.generators.is_empty());
+        assert!(scene.objects.len() > 4);
+        assert!(scene.objects[4..]
+            .iter()
+            .all(|object| matches!(object, Object::Sphere(_))));
+    }
+
+    #[test]
+    fn expands_sphere_scatter_generators_from_yaml() {
+        let yaml = r#"
+camera:
+  position: [0.0, 0.0, 0.0]
+  look_at: [0.0, 0.0, -1.0]
+image:
+  width: 10
+  height: 10
+objects: []
+generators:
+  - type: sphere_scatter
+    region:
+      type: box
+      center: [0.0, 0.0, 0.0]
+      size: [2.0, 2.0, 2.0]
+    count: 5
+    radius: [0.1, 0.1]
+    seed: 7
+    materials:
+      - color: red
+lights: []
+"#;
+        let scene = parse_scene(yaml).expect("scene with a generator should parse");
+        assert!(scene.generators.is_empty());
+        assert_eq!(scene.objects.len(), 5);
+        for object in &scene.objects {
+            let Object::Sphere(sphere) = object else {
+                panic!("expected a sphere");
+            };
+            assert!((sphere.radius - 0.1).abs() < 1e-9);
+            assert!((sphere.material.albedo[0] - 1.0).abs() < 1e-9);
+        }
     }
 
     #[test]

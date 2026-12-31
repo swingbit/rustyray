@@ -15,9 +15,6 @@ use crate::rng::Rng;
 use crate::scene::Scene;
 use crate::shading::shade;
 
-/// Maximum recursion depth for reflected rays.
-const MAX_DEPTH: u32 = 5;
-
 /// Minimum number of samples per pixel when depth of field is active.
 const DOF_SAMPLES: u32 = 16;
 
@@ -100,7 +97,7 @@ where
                 sample_pixel(scene, &camera, options, &mut rng, x, y)
             } else {
                 let ray = camera.ray_for_pixel(x, y, width, height, &mut rng);
-                trace(scene, &ray, options, &mut rng, MAX_DEPTH)
+                trace(scene, &ray, options, &mut rng, options.max_depth())
             };
             let pixel = to_pixel(color, gamma);
             on_pixel(index, pixel);
@@ -164,7 +161,7 @@ fn sample_pixel(
         let lx = (sx as f64 + rng.next_f64()) / grid as f64;
         let ly = (sy as f64 + rng.next_f64()) / grid as f64;
         let ray = camera.ray_for_sample(x, y, width, height, (jx, jy), (lx, ly));
-        let color = trace(scene, &ray, options, rng, MAX_DEPTH);
+        let color = trace(scene, &ray, options, rng, options.max_depth());
         sum[0] += color[0];
         sum[1] += color[1];
         sum[2] += color[2];
@@ -278,6 +275,7 @@ mod tests {
     use super::*;
     use crate::material::{Checker, Material, Pattern};
     use crate::math::Vec3;
+    use crate::options::DEFAULT_MAX_DEPTH;
     use crate::scene::{Object, Plane, Sphere};
     use crate::test_util::test_scene;
 
@@ -287,7 +285,13 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
         let mut rng = Rng::new(1);
         assert_eq!(
-            trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH),
+            trace(
+                &scene,
+                &ray,
+                &RenderOptions::default(),
+                &mut rng,
+                DEFAULT_MAX_DEPTH
+            ),
             [0.1, 0.2, 0.3]
         );
     }
@@ -303,7 +307,13 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::from_quality(0), &mut rng, MAX_DEPTH);
+        let color = trace(
+            &scene,
+            &ray,
+            &RenderOptions::from_quality(0),
+            &mut rng,
+            DEFAULT_MAX_DEPTH,
+        );
         assert_eq!(color, [1.0, 0.0, 0.0]);
     }
 
@@ -318,7 +328,13 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
+        let color = trace(
+            &scene,
+            &ray,
+            &RenderOptions::default(),
+            &mut rng,
+            DEFAULT_MAX_DEPTH,
+        );
         // The reflected ray goes back toward the camera and misses everything,
         // so the mirror shows the background.
         assert_eq!(color, [0.1, 0.2, 0.3]);
@@ -337,7 +353,7 @@ mod tests {
         options.disable(Feature::Reflections);
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);
+        let color = trace(&scene, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
         // Without reflections, only the ambient albedo remains.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }
@@ -398,7 +414,13 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &RenderOptions::default(), &mut rng, MAX_DEPTH);
+        let color = trace(
+            &scene,
+            &ray,
+            &RenderOptions::default(),
+            &mut rng,
+            DEFAULT_MAX_DEPTH,
+        );
         assert!((color[0] - 0.1).abs() < 1e-6);
         assert!((color[1] - 0.2).abs() < 1e-6);
         assert!((color[2] - 0.3).abs() < 1e-6);
@@ -417,7 +439,7 @@ mod tests {
         options.disable(Feature::Refraction);
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &options, &mut rng, MAX_DEPTH);
+        let color = trace(&scene, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
         // Without refraction, the glass behaves like an opaque matte surface.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }
