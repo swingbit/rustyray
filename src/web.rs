@@ -28,6 +28,12 @@ use crate::render::{render_with_progress_cancellable, CancelToken};
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const APP_JS: &str = include_str!("../web/app.js");
 const STYLE_CSS: &str = include_str!("../web/style.css");
+const ACE_JS: &str = include_str!("../web/ace/ace.js");
+const ACE_MODE_YAML: &str = include_str!("../web/ace/mode-yaml.js");
+const ACE_EXT_LANGUAGE_TOOLS: &str = include_str!("../web/ace/ext-language_tools.js");
+const ACE_EXT_SEARCHBOX: &str = include_str!("../web/ace/ext-searchbox.js");
+const ACE_THEME_TOMORROW_NIGHT: &str = include_str!("../web/ace/theme-tomorrow_night.js");
+const ACE_WORKER_YAML: &str = include_str!("../web/ace/worker-yaml.js");
 const DEFAULT_SCENE: &str = include_str!("../scenes/simple.yaml");
 
 /// Upper bound on anti-aliasing samples accepted from the web interface.
@@ -161,6 +167,44 @@ fn handle_request(
         }
         (Method::Get, "/style.css") => {
             respond_text(request, 200, "text/css; charset=utf-8", STYLE_CSS)
+        }
+        (Method::Get, "/ace/ace.js") => {
+            respond_text(request, 200, "text/javascript; charset=utf-8", ACE_JS)
+        }
+        (Method::Get, "/ace/mode-yaml.js") => {
+            respond_text(request, 200, "text/javascript; charset=utf-8", ACE_MODE_YAML)
+        }
+        (Method::Get, "/ace/ext-language_tools.js") => {
+            respond_text(
+                request,
+                200,
+                "text/javascript; charset=utf-8",
+                ACE_EXT_LANGUAGE_TOOLS,
+            )
+        }
+        (Method::Get, "/ace/ext-searchbox.js") => {
+            respond_text(
+                request,
+                200,
+                "text/javascript; charset=utf-8",
+                ACE_EXT_SEARCHBOX,
+            )
+        }
+        (Method::Get, "/ace/theme-tomorrow_night.js") => {
+            respond_text(
+                request,
+                200,
+                "text/javascript; charset=utf-8",
+                ACE_THEME_TOMORROW_NIGHT,
+            )
+        }
+        (Method::Get, "/ace/worker-yaml.js") => {
+            respond_text(
+                request,
+                200,
+                "text/javascript; charset=utf-8",
+                ACE_WORKER_YAML,
+            )
         }
         (Method::Get, "/api/scene") => respond_scene(request, initial_scene, initial_name),
         (Method::Get, "/api/scenes") => {

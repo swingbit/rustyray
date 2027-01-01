@@ -24,7 +24,7 @@
             <button id="save-as-scene" type="button" class="secondary">Save As</button>
           </div>
         </div>
-        <textarea id="scene-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <div id="scene-editor"></div>
       </section>
     </div>
 
@@ -65,6 +65,11 @@
     </section>
   </main>
 
+  <script src="/ace/ace.js"></script>
+  <script src="/ace/mode-yaml.js"></script>
+  <script src="/ace/ext-language_tools.js"></script>
+  <script src="/ace/ext-searchbox.js"></script>
+  <script src="/ace/theme-tomorrow_night.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

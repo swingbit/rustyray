@@ -14,7 +14,356 @@ const FEATURES = [
   "depth_of_field",
 ];
 
-const editor = document.getElementById("scene-editor");
+const editorElement = document.getElementById("scene-editor");
+ace.config.set("basePath", "/ace");
+const editor = ace.edit(editorElement);
+editor.setTheme("ace/theme/tomorrow_night");
+editor.session.setMode("ace/mode/yaml");
+editor.setOptions({
+  enableBasicAutocompletion: true,
+  enableLiveAutocompletion: true,
+  enableSnippets: false,
+  showPrintMargin: false,
+  fontSize: "13px",
+  tabSize: 2,
+  useSoftTabs: true,
+});
+
+// ---------------------------------------------------------------------------
+// rustyray scene completion
+// ---------------------------------------------------------------------------
+
+const OBJECT_TYPES = {
+  sphere: ["center", "radius", "material"],
+  plane: ["point", "normal", "material"],
+  box: ["center", "size", "material"],
+  cylinder: ["center", "radius", "height", "axis", "material"],
+  cone: ["center", "radius", "height", "axis", "material"],
+  disk: ["center", "normal", "radius", "material"],
+};
+
+const MATERIAL_FIELDS = [
+  "color",
+  "specular",
+  "shininess",
+  "reflectivity",
+  "transparency",
+  "refractive_index",
+  "pattern",
+];
+const PATTERN_FIELDS = ["type", "color_a", "color_b", "scale"];
+const GENERATOR_FIELDS = [
+  "type",
+  "region",
+  "count",
+  "radius",
+  "seed",
+  "materials",
+  "max_attempts",
+];
+const REGION_FIELDS = {
+  box: ["center", "size"],
+  disk: ["center", "normal", "radius", "inner_radius", "thickness"],
+};
+const LIGHT_FIELDS = ["position", "color", "intensity", "radius"];
+const CAMERA_FIELDS = [
+  "position",
+  "look_at",
+  "up",
+  "fov_degrees",
+  "aperture",
+  "focus_distance",
+];
+const IMAGE_FIELDS = ["width", "height"];
+const TOP_LEVEL_FIELDS = [
+  "camera",
+  "image",
+  "background",
+  "objects",
+  "generators",
+  "lights",
+];
+const COLOR_NAMES = [
+  "black",
+  "white",
+  "red",
+  "green",
+  "blue",
+  "yellow",
+  "cyan",
+  "magenta",
+  "gray",
+  "grey",
+  "orange",
+];
+
+function keyItems(names, meta = "key") {
+  return names.map((name) => ({ caption: name, value: name, meta }));
+}
+
+function objectTypeSnippets() {
+  return Object.keys(OBJECT_TYPES).map((type) => ({
+    caption: `type: ${type}`,
+    value: `type: ${type}`,
+    meta: "object",
+  }));
+}
+
+function objectListSnippets() {
+  return Object.keys(OBJECT_TYPES).map((type) => ({
+    caption: `- type: ${type}`,
+    value: `- type: ${type}`,
+    meta: "object",
+  }));
+}
+
+function lightListSnippets() {
+  return LIGHT_FIELDS.map((name) => ({
+    caption: `- ${name}`,
+    value: `- ${name}`,
+    meta: "light",
+  }));
+}
+
+function materialListSnippets() {
+  return MATERIAL_FIELDS.map((name) => ({
+    caption: `- ${name}`,
+    value: `- ${name}`,
+    meta: "material",
+  }));
+}
+
+// Build a stack of YAML frames from the lines above `row`.
+function parseStack(session, row) {
+  const stack = [];
+  const lines = row > 0 ? session.getLines(0, row - 1) : [];
+  for (const raw of lines) {
+    const line = raw.replace(/\t/g, "  ");
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    while (stack.length && stack[stack.length - 1].indent >= indent) {
+      stack.pop();
+    }
+    let content = trimmed;
+    let isListItem = false;
+    if (content.startsWith("- ")) {
+      isListItem = true;
+      content = content.slice(2).trim();
+    } else if (content === "-") {
+      isListItem = true;
+      content = "";
+    }
+    const colon = content.indexOf(":");
+    let key = null;
+    let value = null;
+    if (colon >= 0) {
+      key = content.slice(0, colon).trim();
+      value = content.slice(colon + 1).trim();
+    } else if (content) {
+      key = content;
+    }
+    const frame = { indent, key, value, isListItem, type: null };
+    if (key === "type" && value) {
+      frame.type = value;
+    }
+    stack.push(frame);
+  }
+  return stack;
+}
+
+// Resolve the nearest meaningful rustyray context from a frame stack.
+function resolveContext(stack) {
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    const frame = stack[i];
+    const parent = i > 0 ? stack[i - 1] : null;
+    if (frame.isListItem) {
+      if (frame.type && parent && parent.key === "objects" && OBJECT_TYPES[frame.type]) {
+        return `object:${frame.type}`;
+      }
+      if (frame.type === "sphere_scatter" && parent && parent.key === "generators") {
+        return "generator";
+      }
+      if (parent && parent.key === "lights") return "light";
+      if (parent && parent.key === "materials") return "material-item";
+      if (parent && parent.key === "objects") return "object-list-item";
+      if (parent && parent.key === "generators") return "generator-list-item";
+    } else {
+      if (frame.key === "camera") return "camera";
+      if (frame.key === "image") return "image";
+      if (frame.key === "objects") return "objects";
+      if (frame.key === "generators") return "generators";
+      if (frame.key === "lights") return "lights";
+      if (frame.key === "material") return "material";
+      if (frame.key === "pattern") return "pattern";
+      if (frame.key === "region") return "region";
+      if (frame.key === "materials") return "materials";
+      if (frame.key === "type" && parent && parent.key === "region") {
+        if (frame.value === "box") return "region:box";
+        if (frame.value === "disk") return "region:disk";
+      }
+      if (
+        frame.key === "type" &&
+        parent &&
+        parent.key === "pattern" &&
+        frame.value === "checker"
+      ) {
+        return "pattern";
+      }
+    }
+  }
+  return "top";
+}
+
+function typeValuesFor(context) {
+  if (context === "objects" || context === "object-list-item") {
+    return Object.keys(OBJECT_TYPES);
+  }
+  if (context === "pattern") return ["checker"];
+  if (context === "generators" || context === "generator-list-item") {
+    return ["sphere_scatter"];
+  }
+  if (context === "region") return ["box", "disk"];
+  return [];
+}
+
+function keyItemsFor(context, isListItem) {
+  if (context === "top") return keyItems(TOP_LEVEL_FIELDS);
+  if (context === "camera") return keyItems(CAMERA_FIELDS);
+  if (context === "image") return keyItems(IMAGE_FIELDS);
+  if (context === "objects") {
+    return isListItem ? objectTypeSnippets() : objectListSnippets();
+  }
+  if (context === "object-list-item") return objectTypeSnippets();
+  if (context.startsWith("object:")) {
+    const type = context.slice("object:".length);
+    return keyItems(OBJECT_TYPES[type] || []);
+  }
+  if (context === "material") return keyItems(MATERIAL_FIELDS);
+  if (context === "pattern") return keyItems(PATTERN_FIELDS);
+  if (context === "generators") {
+    return isListItem
+      ? [{ caption: "type: sphere_scatter", value: "type: sphere_scatter", meta: "generator" }]
+      : [
+          {
+            caption: "- type: sphere_scatter",
+            value: "- type: sphere_scatter",
+            meta: "generator",
+          },
+        ];
+  }
+  if (context === "generator-list-item") {
+    return [
+      { caption: "type: sphere_scatter", value: "type: sphere_scatter", meta: "generator" },
+    ];
+  }
+  if (context === "generator") return keyItems(GENERATOR_FIELDS);
+  if (context === "region") {
+    return [
+      { caption: "type: box", value: "type: box", meta: "region" },
+      { caption: "type: disk", value: "type: disk", meta: "region" },
+      ...keyItems(["center", "size", "normal", "radius", "inner_radius", "thickness"]),
+    ];
+  }
+  if (context === "region:box") return keyItems(REGION_FIELDS.box);
+  if (context === "region:disk") return keyItems(REGION_FIELDS.disk);
+  if (context === "lights") {
+    return isListItem ? keyItems(LIGHT_FIELDS) : lightListSnippets();
+  }
+  if (context === "light") return keyItems(LIGHT_FIELDS);
+  if (context === "materials") {
+    return isListItem ? keyItems(MATERIAL_FIELDS) : materialListSnippets();
+  }
+  if (context === "material-item") return keyItems(MATERIAL_FIELDS);
+  return [];
+}
+
+function installRustyrayCompletions() {
+  const langTools = ace.require("ace/ext/language_tools");
+  // Replace Ace's default word/snippet completers so only rustyray-aware
+  // suggestions are shown.
+  langTools.setCompleters([
+    {
+      getCompletions(editor, session, pos, prefix, callback) {
+        const line = session.getLine(pos.row);
+        const before = line.slice(0, pos.column);
+        const trimmedBefore = before.trimStart();
+        const indent = before.length - trimmedBefore.length;
+        const stack = parseStack(session, pos.row);
+        while (stack.length && stack[stack.length - 1].indent >= indent) {
+          stack.pop();
+        }
+        const context = resolveContext(stack);
+
+        let content = trimmedBefore;
+        let isListItem = false;
+        if (content.startsWith("- ")) {
+          isListItem = true;
+          content = content.slice(2).trimStart();
+        } else if (content === "-") {
+          isListItem = true;
+          content = "";
+        }
+
+        const typeMatch = content.match(/^type:\s*(.*)$/);
+        if (typeMatch) {
+          const values = typeValuesFor(context);
+          callback(
+            null,
+            values.map((value) => ({ caption: value, value, meta: "type" })),
+          );
+          return;
+        }
+
+        const colorMatch = content.match(
+          /^(color|color_a|color_b|specular|background):\s*(.*)$/,
+        );
+        if (colorMatch) {
+          const items = COLOR_NAMES.map((name) => ({
+            caption: name,
+            value: name,
+            meta: "color",
+          }));
+          items.push({
+            caption: "[r, g, b]",
+            value: "[0.0, 0.0, 0.0]",
+            meta: "color",
+          });
+          callback(null, items);
+          return;
+        }
+
+        if (isListItem && content === "") {
+          if (context === "objects" || context === "object-list-item") {
+            callback(null, objectTypeSnippets());
+            return;
+          }
+          if (context === "generators" || context === "generator-list-item") {
+            callback(null, [
+              {
+                caption: "type: sphere_scatter",
+                value: "type: sphere_scatter",
+                meta: "generator",
+              },
+            ]);
+            return;
+          }
+          if (context === "lights" || context === "light") {
+            callback(null, keyItems(LIGHT_FIELDS));
+            return;
+          }
+          if (context === "materials" || context === "material-item") {
+            callback(null, keyItems(MATERIAL_FIELDS));
+            return;
+          }
+        }
+
+        callback(null, keyItemsFor(context, isListItem));
+      },
+    },
+  ]);
+}
+
 const aaSamplesInput = document.getElementById("aa-samples");
 const maxDepthInput = document.getElementById("max-depth");
 const renderButton = document.getElementById("render");
@@ -97,7 +446,7 @@ async function renderScene() {
     const response = await fetch("/api/render", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scene: editor.value, options: collectOptions() }),
+      body: JSON.stringify({ scene: editor.getValue(), options: collectOptions() }),
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -287,7 +636,7 @@ async function loadScene(name) {
       const message = (await response.text()).trim();
       throw new Error(message || `HTTP ${response.status}`);
     }
-    editor.value = await response.text();
+    editor.setValue(await response.text(), -1);
     currentFileName = name;
     sceneSelect.value = name;
     setStatus(`Loaded ${name}`, "success");
@@ -301,7 +650,7 @@ async function saveScene(name) {
     const response = await fetch(`/api/scenes/${encodeURIComponent(name)}`, {
       method: "POST",
       headers: { "Content-Type": "text/yaml" },
-      body: editor.value,
+      body: editor.getValue(),
     });
     if (!response.ok) {
       const message = (await response.text()).trim();
@@ -319,7 +668,7 @@ async function loadInitialScene() {
   try {
     const response = await fetch("/api/scene");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    editor.value = await response.text();
+    editor.setValue(await response.text(), -1);
     currentFileName = response.headers.get("X-Scene-Name") || "scene.yaml";
     await refreshSceneList(currentFileName);
   } catch (error) {
@@ -370,18 +719,15 @@ saveAsButton.addEventListener("click", () => {
   saveScene(name);
 });
 
-editor.addEventListener("keydown", (event) => {
-  if (event.key === "Tab") {
-    event.preventDefault();
-    const start = editor.selectionStart;
-    const end = editor.selectionEnd;
-    editor.setRangeText("  ", start, end, "end");
-  } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    event.preventDefault();
+editor.commands.addCommand({
+  name: "renderScene",
+  bindKey: { win: "Ctrl-Enter", mac: "Command-Enter" },
+  exec: () => {
     renderScene();
-  }
+  },
 });
 
+installRustyrayCompletions();
 syncAntiAliasingFromSamples();
 syncMaxDepth();
 loadInitialScene();
