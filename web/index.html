@@ -25,26 +25,6 @@
           </div>
         </div>
         <textarea id="scene-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-        <div class="options-bar">
-          <div class="features">
-            <label><input type="checkbox" id="feature-diffuse" checked> Diffuse</label>
-            <label><input type="checkbox" id="feature-shadows" checked> Shadows</label>
-            <label><input type="checkbox" id="feature-soft-shadows" checked> Soft shadows</label>
-            <label><input type="checkbox" id="feature-reflections" checked> Reflections</label>
-            <label><input type="checkbox" id="feature-refraction" checked> Refraction</label>
-            <label><input type="checkbox" id="feature-gamma" checked> Gamma</label>
-            <label><input type="checkbox" id="feature-anti-aliasing" checked> Anti-aliasing</label>
-            <label><input type="checkbox" id="feature-depth-of-field" checked> Depth of field</label>
-          </div>
-          <label class="inline-field">
-            <span>AA samples</span>
-            <input id="aa-samples" type="number" min="1" max="64" step="1" value="4">
-          </label>
-          <label class="inline-field">
-            <span>Max depth</span>
-            <input id="max-depth" type="number" min="1" max="32" step="1" value="5">
-          </label>
-        </div>
       </section>
     </div>
 
@@ -61,6 +41,26 @@
       <div class="preview">
         <canvas id="preview" aria-label="Rendered image" hidden></canvas>
         <p id="placeholder" class="placeholder">Click <strong>Render</strong> to see the image.</p>
+      </div>
+      <div class="options-bar">
+        <div class="features">
+          <label><input type="checkbox" id="feature-diffuse" checked> Diffuse</label>
+          <label><input type="checkbox" id="feature-shadows" checked> Shadows</label>
+          <label><input type="checkbox" id="feature-soft-shadows" checked> Soft shadows</label>
+          <label><input type="checkbox" id="feature-reflections" checked> Reflections</label>
+          <label><input type="checkbox" id="feature-refraction" checked> Refraction</label>
+          <label><input type="checkbox" id="feature-gamma" checked> Gamma</label>
+          <label><input type="checkbox" id="feature-anti-aliasing" checked> Anti-aliasing</label>
+          <label><input type="checkbox" id="feature-depth-of-field" checked> Depth of field</label>
+        </div>
+        <label class="inline-field">
+          <span>AA samples</span>
+          <input id="aa-samples" type="number" min="1" max="64" step="1" value="4">
+        </label>
+        <label class="inline-field">
+          <span>Max depth</span>
+          <input id="max-depth" type="number" min="1" max="32" step="1" value="5">
+        </label>
       </div>
     </section>
   </main>
