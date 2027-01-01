@@ -69,10 +69,10 @@ generators:
       type: box
       center: [0.0, 1.5, 0.0]
       size: [1.2, 1.0, 1.2]
-    count: 200
+    count: 150
     radius: [0.05, 0.18]
     seed: 1
-    max_attempts: 500
+    max_attempts: 2000
     materials:
       - color: [0.9, 0.15, 0.15]
       - color: [0.15, 0.35, 0.9]
@@ -88,6 +88,9 @@ generators:
         transparency: 0.9
         refractive_index: 1.5
       - color: [0.15, 0.75, 0.25]
+        reflectivity: 0.75
+        specular: [1.0, 1.0, 1.0]
+        shininess: 200.0
       - color: [0.95, 0.8, 0.15]
         specular: [0.8, 0.8, 0.8]
         shininess: 60.0
