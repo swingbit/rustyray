@@ -574,6 +574,7 @@ struct FeatureFlags {
     gamma: Option<bool>,
     anti_aliasing: Option<bool>,
     depth_of_field: Option<bool>,
+    bvh: Option<bool>,
 }
 
 impl RequestOptions {
@@ -603,6 +604,9 @@ impl RequestOptions {
             if let Some(enabled) = enabled {
                 options.set(feature, enabled);
             }
+        }
+        if let Some(enabled) = self.features.bvh {
+            options.set_bvh(enabled);
         }
         options
     }
@@ -637,6 +641,14 @@ mod tests {
         let request: RenderRequest = serde_yaml_ng::from_str(body).expect("JSON is valid YAML");
         let options = request.options.into_render_options();
         assert!(!options.has(Feature::DepthOfField));
+    }
+
+    #[test]
+    fn bvh_feature_can_be_disabled() {
+        let body = r#"{ "scene": "", "options": { "features": { "bvh": false } } }"#;
+        let request: RenderRequest = serde_yaml_ng::from_str(body).expect("JSON is valid YAML");
+        let options = request.options.into_render_options();
+        assert!(!options.bvh());
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Local surface shading: diffuse, specular, and shadows.
 
+use crate::bvh::{closest_hit, Bvh};
 use crate::color::{color_add, color_mul, color_scale, Color};
-use crate::intersect::{closest_hit, Hit};
+use crate::intersect::Hit;
 use crate::math::{Ray, Vec3};
 use crate::options::{Feature, RenderOptions};
 use crate::rng::Rng;
@@ -17,6 +18,7 @@ const SOFT_SHADOW_SAMPLES: u32 = 32;
 /// lighting from every light.
 pub fn shade(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     hit: &Hit,
     ray: &Ray,
     options: &RenderOptions,
@@ -28,7 +30,7 @@ pub fn shade(
     }
 
     if !options.has(Feature::Diffuse) {
-        return flat_shadowed_color(scene, hit, options, rng);
+        return flat_shadowed_color(scene, bvh, hit, options, rng);
     }
 
     let view = ray.direction * -1.0;
@@ -38,7 +40,7 @@ pub fn shade(
         let to_light = light.position() - hit.point;
         let distance = to_light.length();
         let dir = to_light * (1.0 / distance);
-        let visibility = light_visibility(scene, hit, light, dir, distance, options, rng);
+        let visibility = light_visibility(scene, bvh, hit, light, dir, distance, options, rng);
         color = color_add(color, light_contribution(hit, light, dir, view, visibility));
     }
 
@@ -48,6 +50,7 @@ pub fn shade(
 /// Flat surface color, darkened by the fraction of lights that are blocked.
 fn flat_shadowed_color(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     hit: &Hit,
     options: &RenderOptions,
     rng: &mut Rng,
@@ -61,7 +64,7 @@ fn flat_shadowed_color(
         let to_light = light.position() - hit.point;
         let distance = to_light.length();
         let dir = to_light * (1.0 / distance);
-        let visibility = light_visibility(scene, hit, light, dir, distance, options, rng);
+        let visibility = light_visibility(scene, bvh, hit, light, dir, distance, options, rng);
         visible_sum[0] += visibility[0];
         visible_sum[1] += visibility[1];
         visible_sum[2] += visibility[2];
@@ -115,6 +118,7 @@ fn light_contribution(
 /// `[1.0, 1.0, 1.0]` means fully lit; `[0.0, 0.0, 0.0]` means fully shadowed.
 fn light_visibility(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     hit: &Hit,
     light: &Light,
     dir: Vec3,
@@ -127,21 +131,27 @@ fn light_visibility(
     }
 
     if options.has(Feature::SoftShadows) && light.radius > 0.0 {
-        soft_visibility(scene, hit, light, rng)
+        soft_visibility(scene, bvh, hit, light, rng)
     } else {
-        shadow_transmittance(scene, hit, dir, distance)
+        shadow_transmittance(scene, bvh, hit, dir, distance)
     }
 }
 
 /// Average transmittance over samples on a spherical area light.
-fn soft_visibility(scene: &Scene, hit: &Hit, light: &Light, rng: &mut Rng) -> Color {
+fn soft_visibility(
+    scene: &Scene,
+    bvh: Option<&Bvh>,
+    hit: &Hit,
+    light: &Light,
+    rng: &mut Rng,
+) -> Color {
     let mut visible = [0.0; 3];
     for _ in 0..SOFT_SHADOW_SAMPLES {
         let sample = light.position() + rng.unit_vector() * light.radius;
         let to_sample = sample - hit.point;
         let sample_distance = to_sample.length();
         let sample_dir = to_sample * (1.0 / sample_distance);
-        let transmittance = shadow_transmittance(scene, hit, sample_dir, sample_distance);
+        let transmittance = shadow_transmittance(scene, bvh, hit, sample_dir, sample_distance);
         visible[0] += transmittance[0];
         visible[1] += transmittance[1];
         visible[2] += transmittance[2];
@@ -155,14 +165,20 @@ fn soft_visibility(scene: &Scene, hit: &Hit, light: &Light, rng: &mut Rng) -> Co
 /// Opaque blockers return black. Transparent blockers attenuate the light by
 /// `(1 - transparency) + transparency * albedo` when the ray enters them, and
 /// the ray continues to look for further blockers.
-fn shadow_transmittance(scene: &Scene, hit: &Hit, dir: Vec3, distance: f64) -> Color {
+fn shadow_transmittance(
+    scene: &Scene,
+    bvh: Option<&Bvh>,
+    hit: &Hit,
+    dir: Vec3,
+    distance: f64,
+) -> Color {
     let mut transmittance = [1.0, 1.0, 1.0];
     let mut origin = hit.point + hit.normal * 1e-4;
     let mut remaining = distance;
 
     loop {
         let shadow_ray = Ray::new(origin, dir);
-        let blocker = match closest_hit(scene, &shadow_ray) {
+        let blocker = match closest_hit(scene, bvh, &shadow_ray, remaining) {
             Some(blocker) if blocker.t < remaining => blocker,
             _ => break,
         };
@@ -224,7 +240,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // Ambient 0.05 + diffuse 0.5 * cos(0) = 0.55 on the red channel.
         assert!((color[0] - 0.55).abs() < 1e-9);
         assert!(color[1].abs() < 1e-9);
@@ -256,7 +272,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // The light is behind the surface, so only ambient remains.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }
@@ -291,7 +307,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // The sphere blocks the light, so only ambient remains.
         assert!((color[0] - 0.025).abs() < 1e-9);
     }
@@ -326,7 +342,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::from_quality(1), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::from_quality(1), &mut rng);
         // Shadows are off, so the light contributes even though the sphere blocks it.
         assert!(color[0] > 0.025);
     }
@@ -367,7 +383,7 @@ mod tests {
             v: 0.0,
         };
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &shadowed, &ray, &options, &mut rng);
+        let color = shade(&scene, None, &shadowed, &ray, &options, &mut rng);
         assert!((color[0] - 0.025).abs() < 1e-9);
 
         // Point on the plane far from the sphere: lit.
@@ -379,7 +395,7 @@ mod tests {
             u: 0.0,
             v: 0.0,
         };
-        let color = shade(&scene, &lit, &ray, &options, &mut rng);
+        let color = shade(&scene, None, &lit, &ray, &options, &mut rng);
         assert!((color[0] - 0.5).abs() < 1e-9);
     }
 
@@ -417,7 +433,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &options, &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &options, &mut rng);
         // Partially shadowed: between ambient-only and fully lit.
         assert!(color[0] > AMBIENT && color[0] < 1.0);
     }
@@ -447,7 +463,7 @@ mod tests {
         let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
 
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // Albedo is black, so only the specular highlight contributes.
         assert!((color[0] - 1.0).abs() < 1e-9);
         assert!((color[1] - 1.0).abs() < 1e-9);
@@ -488,7 +504,7 @@ mod tests {
     fn transparent_object_lets_light_through() {
         let (scene, hit, ray) = shadow_test_scene(Material::glass([1.0, 1.0, 1.0]));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // The glass sphere is fully transparent, so the light reaches the plane.
         assert!((color[0] - 0.4537).abs() < 1e-3);
     }
@@ -498,7 +514,7 @@ mod tests {
         let (scene, hit, ray) =
             shadow_test_scene(Material::transparent([1.0, 0.5, 0.5], 1.5));
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // Red passes fully; green and blue are halved by the glass tint.
         assert!((color[0] - 0.4537).abs() < 1e-3);
         assert!((color[1] - 0.2394).abs() < 1e-3);
@@ -511,7 +527,7 @@ mod tests {
         material.transparency = 0.5;
         let (scene, hit, ray) = shadow_test_scene(material);
         let mut rng = Rng::new(1);
-        let color = shade(&scene, &hit, &ray, &RenderOptions::default(), &mut rng);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // Half the light is blocked.
         assert!((color[0] - 0.2394).abs() < 1e-3);
     }

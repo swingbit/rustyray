@@ -12,6 +12,7 @@
 //! - [`loader`]    — reads a scene from a YAML file.
 //! - [`camera`]    — camera basis and primary-ray generation.
 //! - [`intersect`] — ray–object intersection and closest-hit search.
+//! - [`bvh`]       — bounding volume hierarchy for accelerating intersection.
 //! - [`shading`]   — diffuse, specular, and shadow calculations.
 //! - [`options`]   — which rendering features to enable.
 //! - [`rng`]       — deterministic sampling.
@@ -22,6 +23,7 @@
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod bvh;
 pub mod camera;
 pub mod color;
 pub mod generator;

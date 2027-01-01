@@ -14,7 +14,7 @@ A small ray tracer written in Rust. It renders 3D scenes described in YAML to PP
 - **Lighting**: colored point lights and spherical area lights that cast soft shadows.
 - **Camera**: configurable position, look-at target, field of view, and depth of field.
 - **Image quality**: stratified anti-aliasing, gamma-correct sRGB output, and a cumulative quality level for quick previews.
-- **Performance**: pixels are rendered in parallel with rayon, and rendering is deterministic.
+- **Performance**: pixels are rendered in parallel with rayon, a bounding volume hierarchy accelerates intersection, and rendering is deterministic.
 - **Web interface**: edit scenes in YAML, adjust render options, watch pixels stream into the preview, and download the result as PNG.
 
 ## Command line
@@ -50,6 +50,7 @@ Additional flags:
 - `--aa-samples N` — anti-aliasing samples per pixel (default `4`; `1` disables anti-aliasing)
 - `--max-depth N` — maximum recursion depth for reflected and refracted rays (default `5`); raise it for scenes with many nested transparent surfaces
 - `--no-diffuse`, `--no-shadow`, `--no-soft-shadow`, `--no-reflection`, `--no-refraction`, `--no-gamma`, `--no-anti-aliasing`, `--no-depth-of-field` — disable individual features, overriding the quality level
+- `--no-bvh` — disable the bounding volume hierarchy and fall back to a linear object scan
 
 ## Web interface
 
@@ -57,7 +58,7 @@ Additional flags:
 cargo run --release -- --serve scenes/simple.yaml
 ```
 
-Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor powered by Ace (syntax highlighting and rustyray-specific completion for scene keys, object types, material fields, generators, regions, and named colors), render option controls (including AA samples and max depth), an image preview, a Stop button to cancel an in-progress render, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
+Then open <http://127.0.0.1:8080>. The page provides a YAML scene editor powered by Ace (syntax highlighting and rustyray-specific completion for scene keys, object types, material fields, generators, regions, and named colors), render option controls (including AA samples, max depth, and a BVH toggle), an image preview, a Stop button to cancel an in-progress render, and a PNG download button. Use the scene selector and Load/Save/Save As to load and save YAML files in the server-side scenes folder (the folder containing the initial scene, or `scenes/` when no scene is given). Renders stream pixels to the preview as they are computed, in a shuffled order. Use `--port` to change the port. If no scene file is given, the bundled sample scene is loaded.
 
 ## Scene format
 

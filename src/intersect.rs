@@ -69,7 +69,7 @@ pub fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
 }
 
 /// Intersect a single object, including transformed objects and groups.
-fn intersect_object(object: &Object, ray: &Ray) -> Option<Hit> {
+pub(crate) fn intersect_object(object: &Object, ray: &Ray) -> Option<Hit> {
     match object {
         Object::Sphere(sphere) => intersect_sphere(ray, sphere),
         Object::Plane(plane) => intersect_plane(ray, plane),

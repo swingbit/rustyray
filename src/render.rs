@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 
+use crate::bvh::{closest_hit, Bvh};
 use crate::camera::CameraBasis;
 use crate::color::{color_blend, color_mul, Color};
 use crate::image::{to_pixel, Image};
-use crate::intersect::{closest_hit, Hit};
+use crate::intersect::Hit;
 use crate::math::{Ray, Vec3};
 use crate::options::{Feature, RenderOptions};
 use crate::rng::Rng;
@@ -82,6 +83,11 @@ where
     let anti_aliasing = options.has(Feature::AntiAliasing) && options.aa_samples() > 1;
     let depth_of_field = camera.has_depth_of_field();
     let gamma = options.has(Feature::Gamma);
+    let bvh = if options.bvh() {
+        Some(Bvh::build(&scene.objects))
+    } else {
+        None
+    };
 
     let order = shuffled_indices((width as usize) * (height as usize));
     let rendered: Vec<(usize, [u8; 3])> = order
@@ -94,10 +100,17 @@ where
             let y = (index / width as usize) as u32;
             let mut rng = Rng::new(pixel_seed(x, y));
             let color = if anti_aliasing || depth_of_field {
-                sample_pixel(scene, &camera, options, &mut rng, x, y)
+                sample_pixel(scene, bvh.as_ref(), &camera, options, &mut rng, x, y)
             } else {
                 let ray = camera.ray_for_pixel(x, y, width, height, &mut rng);
-                trace(scene, &ray, options, &mut rng, options.max_depth())
+                trace(
+                    scene,
+                    bvh.as_ref(),
+                    &ray,
+                    options,
+                    &mut rng,
+                    options.max_depth(),
+                )
             };
             let pixel = to_pixel(color, gamma);
             on_pixel(index, pixel);
@@ -130,6 +143,7 @@ fn shuffled_indices(count: usize) -> Vec<usize> {
 /// [`DOF_SAMPLES`] samples so out-of-focus areas are smooth.
 fn sample_pixel(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     camera: &CameraBasis,
     options: &RenderOptions,
     rng: &mut Rng,
@@ -161,7 +175,7 @@ fn sample_pixel(
         let lx = (sx as f64 + rng.next_f64()) / grid as f64;
         let ly = (sy as f64 + rng.next_f64()) / grid as f64;
         let ray = camera.ray_for_sample(x, y, width, height, (jx, jy), (lx, ly));
-        let color = trace(scene, &ray, options, rng, options.max_depth());
+        let color = trace(scene, bvh, &ray, options, rng, options.max_depth());
         sum[0] += color[0];
         sum[1] += color[1];
         sum[2] += color[2];
@@ -179,24 +193,25 @@ fn pixel_seed(x: u32, y: u32) -> u64 {
 /// Find the color seen along a single ray.
 fn trace(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     ray: &Ray,
     options: &RenderOptions,
     rng: &mut Rng,
     depth: u32,
 ) -> Color {
-    let hit = match closest_hit(scene, ray) {
+    let hit = match closest_hit(scene, bvh, ray, f64::INFINITY) {
         Some(hit) => hit,
         None => return scene.background,
     };
 
-    let local = shade(scene, &hit, ray, options, rng);
+    let local = shade(scene, bvh, &hit, ray, options, rng);
 
     if depth == 0 {
         return local;
     }
 
     if options.has(Feature::Refraction) && hit.material.transparency > 0.0 {
-        return trace_transparent(scene, ray, &hit, options, rng, depth, local);
+        return trace_transparent(scene, bvh, ray, &hit, options, rng, depth, local);
     }
 
     if !options.has(Feature::Reflections) || hit.material.reflectivity <= 0.0 {
@@ -206,7 +221,7 @@ fn trace(
     let reflectivity = hit.material.reflectivity.clamp(0.0, 1.0);
     let reflected_dir = ray.direction.reflect(hit.normal);
     let reflected_ray = Ray::new(hit.point + reflected_dir * 1e-4, reflected_dir);
-    let reflected = trace(scene, &reflected_ray, options, rng, depth - 1);
+    let reflected = trace(scene, bvh, &reflected_ray, options, rng, depth - 1);
 
     color_blend(local, reflected, reflectivity)
 }
@@ -214,6 +229,7 @@ fn trace(
 /// Trace reflection and refraction through a transparent surface.
 fn trace_transparent(
     scene: &Scene,
+    bvh: Option<&Bvh>,
     ray: &Ray,
     hit: &Hit,
     options: &RenderOptions,
@@ -233,12 +249,12 @@ fn trace_transparent(
 
     let reflected_dir = ray.direction.reflect(normal);
     let reflected_ray = Ray::new(hit.point + reflected_dir * 1e-4, reflected_dir);
-    let reflected = trace(scene, &reflected_ray, options, rng, depth - 1);
+    let reflected = trace(scene, bvh, &reflected_ray, options, rng, depth - 1);
 
     let transmitted = match refract(ray.direction, normal, eta) {
         Some(refracted_dir) => {
             let refracted_ray = Ray::new(hit.point + refracted_dir * 1e-4, refracted_dir);
-            let refracted = trace(scene, &refracted_ray, options, rng, depth - 1);
+            let refracted = trace(scene, bvh, &refracted_ray, options, rng, depth - 1);
             let fresnel = fresnel_reflectance(cos_i, ior);
             color_blend(refracted, reflected, fresnel)
         }
@@ -287,6 +303,7 @@ mod tests {
         assert_eq!(
             trace(
                 &scene,
+                None,
                 &ray,
                 &RenderOptions::default(),
                 &mut rng,
@@ -309,6 +326,7 @@ mod tests {
         let mut rng = Rng::new(1);
         let color = trace(
             &scene,
+            None,
             &ray,
             &RenderOptions::from_quality(0),
             &mut rng,
@@ -330,6 +348,7 @@ mod tests {
         let mut rng = Rng::new(1);
         let color = trace(
             &scene,
+            None,
             &ray,
             &RenderOptions::default(),
             &mut rng,
@@ -353,7 +372,7 @@ mod tests {
         options.disable(Feature::Reflections);
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
+        let color = trace(&scene, None, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
         // Without reflections, only the ambient albedo remains.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }
@@ -416,6 +435,7 @@ mod tests {
         let mut rng = Rng::new(1);
         let color = trace(
             &scene,
+            None,
             &ray,
             &RenderOptions::default(),
             &mut rng,
@@ -439,7 +459,7 @@ mod tests {
         options.disable(Feature::Refraction);
 
         let mut rng = Rng::new(1);
-        let color = trace(&scene, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
+        let color = trace(&scene, None, &ray, &options, &mut rng, DEFAULT_MAX_DEPTH);
         // Without refraction, the glass behaves like an opaque matte surface.
         assert!((color[0] - 0.05).abs() < 1e-9);
     }

@@ -76,6 +76,7 @@ pub struct RenderOptions {
     enabled: u8,
     aa_samples: u32,
     max_depth: u32,
+    bvh: bool,
 }
 
 impl Default for RenderOptions {
@@ -99,6 +100,7 @@ impl RenderOptions {
             enabled,
             aa_samples: DEFAULT_AA_SAMPLES,
             max_depth: DEFAULT_MAX_DEPTH,
+            bvh: true,
         }
     }
 
@@ -147,6 +149,16 @@ impl RenderOptions {
     pub fn set_max_depth(&mut self, depth: u32) {
         self.max_depth = depth.max(1);
     }
+
+    /// Whether the bounding volume hierarchy is used for intersection.
+    pub fn bvh(self) -> bool {
+        self.bvh
+    }
+
+    /// Enable or disable the bounding volume hierarchy.
+    pub fn set_bvh(&mut self, enabled: bool) {
+        self.bvh = enabled;
+    }
 }
 
 impl fmt::Display for RenderOptions {
@@ -157,7 +169,11 @@ impl fmt::Display for RenderOptions {
             }
             write!(f, "{}={}", feature.name(), self.has(*feature))?;
         }
-        write!(f, ", aa_samples={}, max_depth={}", self.aa_samples, self.max_depth)
+        write!(
+            f,
+            ", aa_samples={}, max_depth={}, bvh={}",
+            self.aa_samples, self.max_depth, self.bvh
+        )
     }
 }
 
@@ -198,6 +214,14 @@ mod tests {
         options.disable(Feature::Shadows);
         assert!(!options.has(Feature::Shadows));
         assert!(options.has(Feature::Diffuse));
+    }
+
+    #[test]
+    fn bvh_defaults_on_and_can_be_disabled() {
+        let mut options = RenderOptions::default();
+        assert!(options.bvh());
+        options.set_bvh(false);
+        assert!(!options.bvh());
     }
 
     #[test]

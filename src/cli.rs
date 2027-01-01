@@ -76,6 +76,10 @@ pub struct Cli {
     /// Disable depth of field
     #[arg(long)]
     pub no_depth_of_field: bool,
+
+    /// Disable the bounding volume hierarchy
+    #[arg(long)]
+    pub no_bvh: bool,
 }
 
 impl Cli {
@@ -109,6 +113,9 @@ impl Cli {
         }
         if self.no_anti_aliasing {
             options.set_aa_samples(1);
+        }
+        if self.no_bvh {
+            options.set_bvh(false);
         }
         options
     }
@@ -254,6 +261,13 @@ mod tests {
         let cli = parse(&["--no-depth-of-field", "scene.yaml"]).unwrap();
         assert!(!cli.options().has(Feature::DepthOfField));
         assert!(cli.options().has(Feature::Refraction));
+    }
+
+    #[test]
+    fn no_bvh_flag_disables_bvh() {
+        let cli = parse(&["--no-bvh", "scene.yaml"]).unwrap();
+        assert!(!cli.options().bvh());
+        assert!(cli.options().has(Feature::Diffuse));
     }
 
     #[test]

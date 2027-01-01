@@ -12,6 +12,7 @@ const FEATURES = [
   "gamma",
   "anti_aliasing",
   "depth_of_field",
+  "bvh",
 ];
 
 const editorElement = document.getElementById("scene-editor");
