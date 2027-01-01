@@ -40,6 +40,9 @@ pub fn shade(
         let to_light = light.position() - hit.point;
         let distance = to_light.length();
         let dir = to_light * (1.0 / distance);
+        if hit.normal.dot(dir) <= 0.0 {
+            continue;
+        }
         let visibility = light_visibility(scene, bvh, hit, light, dir, distance, options, rng);
         color = color_add(color, light_contribution(hit, light, dir, view, visibility));
     }
@@ -530,5 +533,38 @@ mod tests {
         let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
         // Half the light is blocked.
         assert!((color[0] - 0.2394).abs() < 1e-3);
+    }
+
+    #[test]
+    fn back_facing_light_skips_shadow_sampling() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let light = Light {
+            position: [0.0, 0.0, -10.0],
+            color: [1.0, 1.0, 1.0],
+            intensity: 1.0,
+            radius: 1.0,
+        };
+        let scene = test_scene(vec![sphere], vec![light]);
+        let hit = Hit {
+            t: 2.0,
+            point: Vec3::new(0.0, 0.0, -2.0),
+            normal: Vec3::new(0.0, 0.0, 1.0),
+            material: Material::matte([1.0, 0.0, 0.0]),
+            u: 0.0,
+            v: 0.0,
+        };
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+
+        let mut rng = Rng::new(1);
+        let mut reference = Rng::new(1);
+        let color = shade(&scene, None, &hit, &ray, &RenderOptions::default(), &mut rng);
+        // The light is behind the surface, so only ambient remains.
+        assert!((color[0] - 0.05).abs() < 1e-9);
+        // No shadow samples were drawn for the back-facing light.
+        assert_eq!(rng.next_u64(), reference.next_u64());
     }
 }
