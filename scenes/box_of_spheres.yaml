@@ -12,6 +12,79 @@ image:
 
 background: [0.04, 0.05, 0.09]
 
+definitions:
+  materials:
+    red_matte:
+      color: [0.9, 0.15, 0.15]
+    red_glossy:
+      color: [0.9, 0.15, 0.15]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 60.0
+    blue_glossy:
+      color: [0.15, 0.35, 0.9]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 80.0
+    blue_matte:
+      color: [0.15, 0.35, 0.9]
+    mirror:
+      color: [0.9, 0.9, 0.9]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      reflectivity: 1.0
+    glass:
+      color: [0.85, 0.95, 1.0]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      transparency: 0.9
+      refractive_index: 1.5
+    green_reflective:
+      color: [0.15, 0.75, 0.25]
+      reflectivity: 0.75
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+    green_matte:
+      color: [0.15, 0.75, 0.25]
+    green_glossy:
+      color: [0.15, 0.75, 0.25]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 60.0
+    yellow_glossy:
+      color: [0.95, 0.8, 0.15]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 60.0
+    yellow_matte:
+      color: [0.95, 0.8, 0.15]
+    water:
+      color: [0.75, 0.9, 1.0]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      transparency: 0.9
+      refractive_index: 1.33
+    orange_matte:
+      color: [1.0, 0.45, 0.1]
+    orange_glossy:
+      color: [1.0, 0.5, 0.1]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 60.0
+    purple_glossy:
+      color: [0.55, 0.2, 0.8]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 70.0
+    purple_matte:
+      color: [0.55, 0.2, 0.8]
+    cyan_matte:
+      color: [0.1, 0.75, 0.8]
+    cyan_glossy:
+      color: [0.1, 0.75, 0.8]
+      specular: [0.8, 0.8, 0.8]
+      shininess: 60.0
+    magenta_glossy:
+      color: [0.85, 0.15, 0.6]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 90.0
+    white_matte:
+      color: [0.9, 0.9, 0.9]
+
 objects:
   # Checkerboard floor.
   - type: plane
@@ -74,40 +147,18 @@ generators:
     seed: 1
     max_attempts: 2000
     materials:
-      - color: [0.9, 0.15, 0.15]
-      - color: [0.15, 0.35, 0.9]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 80.0
-      - color: [0.9, 0.9, 0.9]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        reflectivity: 1.0
-      - color: [0.85, 0.95, 1.0]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        transparency: 0.9
-        refractive_index: 1.5
-      - color: [0.15, 0.75, 0.25]
-        reflectivity: 0.75
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-      - color: [0.95, 0.8, 0.15]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 60.0
-      - color: [0.75, 0.9, 1.0]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        transparency: 0.9
-        refractive_index: 1.33
-      - color: [1.0, 0.45, 0.1]
-      - color: [0.55, 0.2, 0.8]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 70.0
-      - color: [0.1, 0.75, 0.8]
-      - color: [0.85, 0.15, 0.6]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 90.0
-      - color: [0.9, 0.9, 0.9]
+      - red_matte
+      - blue_glossy
+      - mirror
+      - glass
+      - green_reflective
+      - yellow_glossy
+      - water
+      - orange_matte
+      - purple_glossy
+      - cyan_matte
+      - magenta_glossy
+      - white_matte
 
   # Spheres that have spilled onto the disk, outside the box footprint.
   - type: sphere_scatter
@@ -122,29 +173,14 @@ generators:
     seed: 2
     max_attempts: 200
     materials:
-      - color: [1.0, 0.5, 0.1]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 60.0
-      - color: [0.15, 0.75, 0.25]
-      - color: [0.85, 0.95, 1.0]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        transparency: 0.9
-        refractive_index: 1.5
-      - color: [0.9, 0.9, 0.9]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        reflectivity: 1.0
-      - color: [0.55, 0.2, 0.8]
-      - color: [0.1, 0.75, 0.8]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 60.0
-      - color: [0.95, 0.8, 0.15]
-      - color: [0.75, 0.9, 1.0]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        transparency: 0.9
-        refractive_index: 1.33
+      - orange_glossy
+      - green_matte
+      - glass
+      - mirror
+      - purple_matte
+      - cyan_glossy
+      - yellow_matte
+      - water
 
   # Spheres falling off the edge of the disk. The region is an annulus below
   # the disk; `thickness` spreads them vertically as they fall.
@@ -161,23 +197,12 @@ generators:
     seed: 3
     max_attempts: 200
     materials:
-      - color: [0.9, 0.15, 0.15]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 60.0
-      - color: [0.15, 0.35, 0.9]
-      - color: [0.85, 0.95, 1.0]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        transparency: 0.9
-        refractive_index: 1.5
-      - color: [1.0, 0.45, 0.1]
-      - color: [0.9, 0.9, 0.9]
-        specular: [1.0, 1.0, 1.0]
-        shininess: 200.0
-        reflectivity: 1.0
-      - color: [0.15, 0.75, 0.25]
-        specular: [0.8, 0.8, 0.8]
-        shininess: 60.0
+      - red_glossy
+      - blue_matte
+      - glass
+      - orange_matte
+      - mirror
+      - green_glossy
 
 lights:
   # Warm key area light: soft shadows and highlights.

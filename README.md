@@ -9,6 +9,7 @@ A small ray tracer written in Rust. It renders 3D scenes described in YAML to PP
 ## Features
 
 - **Shapes**: spheres, planes, axis-aligned boxes, cylinders, cones, and disks.
+- **Scene reuse**: named materials and objects, groups, and translate/rotate/scale transforms for instancing.
 - **Materials**: diffuse shading, specular highlights, mirror-like reflections, transparent surfaces with refraction, Fresnel reflection, and total internal reflection, plus procedural patterns such as checkers.
 - **Lighting**: colored point lights and spherical area lights that cast soft shadows.
 - **Camera**: configurable position, look-at target, field of view, and depth of field.
@@ -24,7 +25,7 @@ cargo run -- scenes/simple.yaml output.ppm
 
 Then open `output.ppm` in an image viewer (or convert it, e.g. `convert output.ppm output.png`).
 
-`scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features; `scenes/box_of_spheres.yaml` shows a transparent box of mixed-material spheres on a cone-and-disk pedestal.
+`scenes/simple.yaml` is a minimal example; `scenes/showcase.yaml` demonstrates all supported shapes, materials, and lighting features; `scenes/box_of_spheres.yaml` shows a transparent box of mixed-material spheres on a cone-and-disk pedestal; `scenes/instances.yaml` demonstrates named materials, object definitions, groups, and transforms.
 
 Rendering is parallelized with rayon. Use `RAYON_NUM_THREADS=1` to render on a single thread.
 
@@ -101,6 +102,52 @@ Each object has a `type` and a `material`. Supported shapes:
 - `cone`: `center`, `radius`, `height`, optional `axis` (default `[0, 1, 0]`); the base is at `center - axis * height / 2` and the apex at `center + axis * height / 2`
 - `disk`: `center`, `normal`, `radius`
 
+## Definitions and transforms
+
+Reusable materials and objects can be defined once under `definitions` and referenced by name. This keeps scenes compact and lets the same object be placed many times with different transforms.
+
+```yaml
+definitions:
+  materials:
+    glass:
+      color: [0.85, 0.95, 1.0]
+      transparency: 0.9
+      refractive_index: 1.5
+  objects:
+    arm:
+      - type: cylinder
+        center: [0.0, 0.0, 0.0]
+        radius: 0.1
+        height: 1.0
+        material: glass
+      - type: sphere
+        center: [0.0, 0.5, 0.0]
+        radius: 0.1
+        material: glass
+
+objects:
+  - type: instance
+    definition: arm
+    transform:
+      translate: [1.0, 0.0, 0.0]
+      rotate: [0.0, 45.0, 0.0]
+      scale: 1.0
+```
+
+- `definitions.materials` — named materials. Any `material:` field (in objects or generators) may be a material name instead of an inline material.
+- `definitions.objects` — named objects. A definition is either a single object or a list of objects (a group).
+- `instance` — places a named definition. `definition` is the name; `transform` is optional.
+- `transform` — wraps a single object with a transform: `transform` and `object`.
+- `group` — treats a list of `objects` as one object.
+
+A `transform` has three optional fields:
+
+- `translate` — `[x, y, z]` offset (default `[0, 0, 0]`)
+- `rotate` — Euler angles in degrees around X, Y, and Z, applied in that order (default `[0, 0, 0]`)
+- `scale` — a single number for uniform scaling or `[x, y, z]` (default `[1, 1, 1]`)
+
+Transforms are applied as scale, then rotate, then translate. Instances are expanded into concrete objects when the scene loads; unknown names and cyclic definitions are reported as errors.
+
 ## Generators
 
 A top-level `generators` list describes objects procedurally. Generators are expanded into ordinary objects when the scene is loaded, so they can be mixed freely with explicit `objects`. Expansion is deterministic for a given `seed`.
@@ -147,6 +194,8 @@ A material controls how a surface responds to light. All fields are optional:
 - `transparency` — fraction of light transmitted, `0.0`–`1.0` (default `0.0`)
 - `refractive_index` — index of refraction, e.g. `1.5` for glass or `1.33` for water (default `1.0`)
 - `pattern` — optional procedural pattern that overrides `color` across the surface
+
+A `material` field may also be the name of a material defined under `definitions.materials`.
 
 ## Patterns
 

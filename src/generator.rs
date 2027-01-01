@@ -204,7 +204,9 @@ impl DiskRegion {
     }
 }
 
-/// Collect the centers and radii of all spheres in `objects`.
+/// Collect the centers and radii of top-level spheres in `objects`.
+///
+/// Spheres inside groups or transformed objects are not considered.
 fn existing_spheres(objects: &[Object]) -> Vec<(Vec3, f64)> {
     objects
         .iter()

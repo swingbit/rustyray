@@ -40,6 +40,9 @@ const OBJECT_TYPES = {
   cylinder: ["center", "radius", "height", "axis", "material"],
   cone: ["center", "radius", "height", "axis", "material"],
   disk: ["center", "normal", "radius", "material"],
+  instance: ["definition", "transform"],
+  transform: ["transform", "object"],
+  group: ["objects"],
 };
 
 const MATERIAL_FIELDS = [
@@ -52,6 +55,8 @@ const MATERIAL_FIELDS = [
   "pattern",
 ];
 const PATTERN_FIELDS = ["type", "color_a", "color_b", "scale"];
+const TRANSFORM_FIELDS = ["translate", "rotate", "scale"];
+const DEFINITIONS_FIELDS = ["materials", "objects"];
 const GENERATOR_FIELDS = [
   "type",
   "region",
@@ -79,6 +84,7 @@ const TOP_LEVEL_FIELDS = [
   "camera",
   "image",
   "background",
+  "definitions",
   "objects",
   "generators",
   "lights",
@@ -178,7 +184,7 @@ function resolveContext(stack) {
     const frame = stack[i];
     const parent = i > 0 ? stack[i - 1] : null;
     if (frame.isListItem) {
-      if (frame.type && parent && parent.key === "objects" && OBJECT_TYPES[frame.type]) {
+      if (frame.type && OBJECT_TYPES[frame.type]) {
         return `object:${frame.type}`;
       }
       if (frame.type === "sphere_scatter" && parent && parent.key === "generators") {
@@ -191,13 +197,41 @@ function resolveContext(stack) {
     } else {
       if (frame.key === "camera") return "camera";
       if (frame.key === "image") return "image";
-      if (frame.key === "objects") return "objects";
+      if (frame.key === "definitions") return "definitions";
+      if (frame.key === "objects") {
+        if (parent && parent.key === "definitions") return "definitions-objects";
+        return "objects";
+      }
       if (frame.key === "generators") return "generators";
       if (frame.key === "lights") return "lights";
       if (frame.key === "material") return "material";
       if (frame.key === "pattern") return "pattern";
       if (frame.key === "region") return "region";
-      if (frame.key === "materials") return "materials";
+      if (frame.key === "materials") {
+        if (parent && parent.key === "definitions") return "definitions-materials";
+        return "materials";
+      }
+      if (frame.key === "transform") return "transform";
+      if (frame.key === "object") return "object-list-item";
+      if (parent && parent.key === "type" && OBJECT_TYPES[parent.value]) {
+        return `object:${parent.value}`;
+      }
+      if (
+        parent &&
+        parent.key === "materials" &&
+        i >= 2 &&
+        stack[i - 2].key === "definitions"
+      ) {
+        return "material";
+      }
+      if (
+        parent &&
+        parent.key === "objects" &&
+        i >= 2 &&
+        stack[i - 2].key === "definitions"
+      ) {
+        return "object-list-item";
+      }
       if (frame.key === "type" && parent && parent.key === "region") {
         if (frame.value === "box") return "region:box";
         if (frame.value === "disk") return "region:disk";
@@ -229,6 +263,9 @@ function typeValuesFor(context) {
 
 function keyItemsFor(context, isListItem) {
   if (context === "top") return keyItems(TOP_LEVEL_FIELDS);
+  if (context === "definitions") return keyItems(DEFINITIONS_FIELDS);
+  if (context === "definitions-objects" || context === "definitions-materials") return [];
+  if (context === "transform") return keyItems(TRANSFORM_FIELDS);
   if (context === "camera") return keyItems(CAMERA_FIELDS);
   if (context === "image") return keyItems(IMAGE_FIELDS);
   if (context === "objects") {

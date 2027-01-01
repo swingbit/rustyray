@@ -58,16 +58,7 @@ pub fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
     let mut closest: Option<Hit> = None;
 
     for object in &scene.objects {
-        let hit = match object {
-            Object::Sphere(sphere) => intersect_sphere(ray, sphere),
-            Object::Plane(plane) => intersect_plane(ray, plane),
-            Object::Box(box_shape) => intersect_box(ray, box_shape),
-            Object::Cylinder(cylinder) => intersect_cylinder(ray, cylinder),
-            Object::Cone(cone) => intersect_cone(ray, cone),
-            Object::Disk(disk) => intersect_disk(ray, disk),
-        };
-
-        if let Some(hit) = hit {
+        if let Some(hit) = intersect_object(object, ray) {
             if closest.as_ref().is_none_or(|c| hit.t < c.t) {
                 closest = Some(hit);
             }
@@ -75,6 +66,38 @@ pub fn closest_hit(scene: &Scene, ray: &Ray) -> Option<Hit> {
     }
 
     closest
+}
+
+/// Intersect a single object, including transformed objects and groups.
+fn intersect_object(object: &Object, ray: &Ray) -> Option<Hit> {
+    match object {
+        Object::Sphere(sphere) => intersect_sphere(ray, sphere),
+        Object::Plane(plane) => intersect_plane(ray, plane),
+        Object::Box(box_shape) => intersect_box(ray, box_shape),
+        Object::Cylinder(cylinder) => intersect_cylinder(ray, cylinder),
+        Object::Cone(cone) => intersect_cone(ray, cone),
+        Object::Disk(disk) => intersect_disk(ray, disk),
+        Object::Transformed(transformed) => {
+            let local_ray = transformed.affine.inverse_ray(ray);
+            let mut hit = intersect_object(&transformed.object, &local_ray)?;
+            hit.point = transformed.affine.transform_point(hit.point);
+            hit.normal = transformed.affine.transform_normal(hit.normal);
+            Some(hit)
+        }
+        Object::Group(group) => {
+            let mut closest: Option<Hit> = None;
+            for child in &group.objects {
+                if let Some(hit) = intersect_object(child, ray) {
+                    if closest.as_ref().is_none_or(|c| hit.t < c.t) {
+                        closest = Some(hit);
+                    }
+                }
+            }
+            closest
+        }
+        // Instances are expanded into concrete objects when the scene loads.
+        Object::Instance(_) => None,
+    }
 }
 
 /// Return the hit at which `ray` meets `sphere`, if it does.
@@ -437,7 +460,9 @@ mod tests {
     use super::*;
     use crate::material::Material;
     use crate::math::Vec3;
+    use crate::scene::{Group, TransformedObject};
     use crate::test_util::test_scene;
+    use crate::transform::Transform;
 
     #[test]
     fn ray_hits_sphere_in_front_of_it() {
@@ -830,5 +855,115 @@ mod tests {
         let hit = intersect_disk(&ray, &disk).expect("ray should hit the disk");
         assert!((hit.u - 0.5).abs() < 1e-9);
         assert!((hit.v + 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn translated_sphere_is_hit_at_its_world_position() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, 0.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let transform = Transform {
+            translate: [0.0, 0.0, -5.0],
+            ..Transform::default()
+        };
+        let object = Object::Transformed(TransformedObject::new(transform, sphere));
+        let scene = test_scene(vec![object], Vec::new());
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the translated sphere");
+        assert!((hit.t - 4.0).abs() < 1e-9);
+        assert!((hit.point.z + 4.0).abs() < 1e-9);
+        assert!((hit.normal.z - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rotated_box_is_hit_where_expected() {
+        let box_shape = Object::Box(BoxShape {
+            center: [0.0, 0.0, 0.0],
+            size: [2.0, 2.0, 2.0],
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let transform = Transform {
+            rotate: [0.0, 45.0, 0.0],
+            ..Transform::default()
+        };
+        let object = Object::Transformed(TransformedObject::new(transform, box_shape));
+        let scene = test_scene(vec![object], Vec::new());
+        let ray = Ray::new(Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the rotated box");
+        assert!((hit.t - (5.0 - 2.0_f64.sqrt())).abs() < 1e-9);
+    }
+
+    #[test]
+    fn group_picks_the_nearest_child() {
+        let near = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -3.0],
+            radius: 0.5,
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let far = Object::Sphere(Sphere {
+            center: [0.0, 0.0, -6.0],
+            radius: 0.5,
+            material: Material::matte([0.0, 1.0, 0.0]),
+        });
+        let group = Object::Group(Group {
+            objects: vec![far, near],
+        });
+        let scene = test_scene(vec![group], Vec::new());
+        let ray = Ray::new(Vec3::zero(), Vec3::new(0.0, 0.0, -1.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the group");
+        assert!((hit.t - 2.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn non_uniform_scale_turns_a_sphere_into_an_ellipsoid() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, 0.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let transform = Transform {
+            scale: [2.0, 1.0, 1.0],
+            ..Transform::default()
+        };
+        let object = Object::Transformed(TransformedObject::new(transform, sphere));
+        let scene = test_scene(vec![object], Vec::new());
+
+        let ray = Ray::new(Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the ellipsoid");
+        assert!((hit.t - 4.0).abs() < 1e-9);
+
+        let ray = Ray::new(Vec3::new(5.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the ellipsoid");
+        assert!((hit.t - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn nested_transforms_compose() {
+        let sphere = Object::Sphere(Sphere {
+            center: [0.0, 0.0, 0.0],
+            radius: 1.0,
+            material: Material::matte([1.0, 0.0, 0.0]),
+        });
+        let inner = Object::Transformed(TransformedObject::new(
+            Transform {
+                translate: [0.0, 0.0, -5.0],
+                ..Transform::default()
+            },
+            sphere,
+        ));
+        let outer = Object::Transformed(TransformedObject::new(
+            Transform {
+                translate: [1.0, 0.0, 0.0],
+                ..Transform::default()
+            },
+            inner,
+        ));
+        let scene = test_scene(vec![outer], Vec::new());
+        let ray = Ray::new(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0));
+        let hit = closest_hit(&scene, &ray).expect("ray should hit the nested sphere");
+        assert!((hit.t - 4.0).abs() < 1e-9);
+        assert!((hit.point.x - 1.0).abs() < 1e-9);
     }
 }

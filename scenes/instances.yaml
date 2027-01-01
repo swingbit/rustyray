@@ -1,0 +1,111 @@
+camera:
+  position: [0.0, 2.0, 6.0]
+  look_at: [0.0, 0.8, 0.0]
+  up: [0.0, 1.0, 0.0]
+  fov_degrees: 45.0
+
+image:
+  width: 800
+  height: 600
+
+background: [0.05, 0.06, 0.1]
+
+definitions:
+  materials:
+    red:
+      color: [0.9, 0.15, 0.15]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 80.0
+    glass:
+      color: [0.85, 0.95, 1.0]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 200.0
+      transparency: 0.9
+      refractive_index: 1.5
+    gold:
+      color: [0.95, 0.75, 0.2]
+      specular: [1.0, 1.0, 1.0]
+      shininess: 120.0
+      reflectivity: 0.6
+
+  objects:
+    # A capsule-like arm built from a cylinder and two end spheres.
+    arm:
+      - type: cylinder
+        center: [0.0, 0.0, 0.0]
+        radius: 0.12
+        height: 1.0
+        material: glass
+      - type: sphere
+        center: [0.0, 0.5, 0.0]
+        radius: 0.12
+        material: glass
+      - type: sphere
+        center: [0.0, -0.5, 0.0]
+        radius: 0.12
+        material: glass
+
+    # A pair of spheres used as a group definition.
+    pair:
+      - type: sphere
+        center: [-0.3, 0.0, 0.0]
+        radius: 0.25
+        material: red
+      - type: sphere
+        center: [0.3, 0.0, 0.0]
+        radius: 0.25
+        material: gold
+
+objects:
+  # Checkerboard floor.
+  - type: plane
+    point: [0.0, 0.0, 0.0]
+    normal: [0.0, 1.0, 0.0]
+    material:
+      pattern:
+        type: checker
+        color_a: [0.25, 0.27, 0.32]
+        color_b: [0.10, 0.11, 0.15]
+        scale: 0.8
+      specular: [0.3, 0.3, 0.3]
+      shininess: 50.0
+      reflectivity: 0.15
+
+  # Four arms arranged around the origin, each rotated differently.
+  - type: instance
+    definition: arm
+    transform:
+      translate: [-1.2, 1.0, 0.0]
+      rotate: [0.0, 0.0, 25.0]
+  - type: instance
+    definition: arm
+    transform:
+      translate: [1.2, 1.0, 0.0]
+      rotate: [0.0, 0.0, -25.0]
+  - type: instance
+    definition: arm
+    transform:
+      translate: [0.0, 1.0, -1.2]
+      rotate: [25.0, 0.0, 0.0]
+  - type: instance
+    definition: arm
+    transform:
+      translate: [0.0, 1.0, 1.2]
+      rotate: [-25.0, 0.0, 0.0]
+
+  # A group instance in the middle.
+  - type: instance
+    definition: pair
+    transform:
+      translate: [0.0, 0.4, 0.0]
+      rotate: [0.0, 45.0, 0.0]
+
+lights:
+  - position: [4.0, 5.0, 3.0]
+    color: [1.0, 0.95, 0.85]
+    intensity: 1.1
+    radius: 0.8
+  - position: [-4.0, 3.0, 2.0]
+    color: [0.45, 0.65, 1.0]
+    intensity: 0.6
+    radius: 0.0
